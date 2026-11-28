@@ -128,13 +128,21 @@ struct HiddenPlacesMapView: View {
     }
     
     func loadData() async {
+        isLoading = true
+        
+        // Carica categorie e luoghi in modo indipendente
+        async let categoriesTask = APIClient.shared.fetchCategories()
+        async let placesTask = APIClient.shared.fetchPlaces()
+        
         do {
-            async let placesTask = APIClient.shared.fetchPlaces()
-            async let categoriesTask = APIClient.shared.fetchCategories()
-            
-            places = try await placesTask
             categories = try await categoriesTask
-            
+        } catch {
+            print("Errore categorie: \(error)")
+            categories = []
+        }
+        
+        do {
+            places = try await placesTask
             if let first = places.first, let lat = first.latitude, let lon = first.longitude {
                 position = .region(MKCoordinateRegion(
                     center: CLLocationCoordinate2D(latitude: lat, longitude: lon),
@@ -142,8 +150,10 @@ struct HiddenPlacesMapView: View {
                 ))
             }
         } catch {
-            print("Errore: \(error)")
+            print("Errore luoghi: \(error)")
+            places = []
         }
+        
         isLoading = false
     }
     

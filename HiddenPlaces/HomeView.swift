@@ -8,7 +8,7 @@ struct HomeView: View {
             ZStack {
                 Color.black.ignoresSafeArea()
                 
-                MultiLayerTiles(photos: photos)
+                FadingScatteredPhotos(photos: photos)
                 
                 VStack {
                     Text("HiddenPlaces")
@@ -20,35 +20,33 @@ struct HomeView: View {
                     
                     Spacer()
                     
-                    HStack(spacing: 10) {
-                        NavigationLink {
-                            HiddenPlacesMapView()
-                        } label: {
-                            Label("Mappa", systemImage: "map")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        
-                        NavigationLink {
-                            CategoriesView()
-                        } label: {
-                            Label("Categorie", systemImage: "square.grid.2x2")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        
-                        NavigationLink {
-                            AddPlaceView()
-                        } label: {
-                            Label("Aggiungi", systemImage: "plus")
-                        }
-                        .buttonStyle(.borderedProminent)
+                    HStack(spacing: 28) {
+                        navIcon("map", destination: HiddenPlacesMapView())
+                        navIcon("square.grid.2x2", destination: CategoriesView())
+                        navIcon("plus", destination: AddPlaceView())
+                        navIcon("gearshape", destination: SettingsView())
                     }
-                    .padding(.bottom, 40)
+                    .padding(.bottom, 50)
                 }
             }
             .navigationBarHidden(true)
             .task {
                 await loadPhotos()
             }
+        }
+    }
+    
+    @ViewBuilder
+    func navIcon<Destination: View>(_ systemName: String, destination: Destination) -> some View {
+        NavigationLink {
+            destination
+        } label: {
+            Image(systemName: systemName)
+                .font(.title2)
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(.ultraThinMaterial.opacity(0.25))
+                .clipShape(Circle())
         }
     }
     
@@ -62,53 +60,29 @@ struct HomeView: View {
     }
     
     func samplePhotos() -> [String] {
-        (1...15).map { "https://picsum.photos/400/300?\($0)" }
+        (1...12).map { "https://picsum.photos/400/300?\($0)" }
     }
 }
 
-struct MultiLayerTiles: View {
+struct FadingScatteredPhotos: View {
     let photos: [String]
     
     var body: some View {
         GeometryReader { geo in
-            ZStack {
-                LayerRow(photos: photos, speed: 12, direction: .right, yOffset: -geo.size.height * 0.25, tileSize: CGSize(width: 90, height: 65))
-                    .opacity(0.65)
+            TimelineView(.animation) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
                 
-                LayerRow(photos: photos.shuffled(), speed: 20, direction: .left, yOffset: -geo.size.height * 0.05, tileSize: CGSize(width: 140, height: 100))
-                    .opacity(0.8)
-                
-                LayerRow(photos: photos, speed: 28, direction: .right, yOffset: geo.size.height * 0.1, tileSize: CGSize(width: 180, height: 130))
-                
-                LayerRow(photos: photos.reversed(), speed: 16, direction: .left, yOffset: geo.size.height * 0.25, tileSize: CGSize(width: 110, height: 80))
-                    .opacity(0.85)
-                
-                LayerRow(photos: photos.shuffled(), speed: 10, direction: .right, yOffset: geo.size.height * 0.4, tileSize: CGSize(width: 100, height: 70))
-                    .opacity(0.7)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .ignoresSafeArea()
-    }
-}
-
-struct LayerRow: View {
-    let photos: [String]
-    let speed: Double
-    let direction: Direction
-    let yOffset: CGFloat
-    let tileSize: CGSize
-    
-    enum Direction { case left, right }
-    
-    var body: some View {
-        TimelineView(.animation) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            let offset = t * speed * (direction == .right ? 1 : -1)
-            
-            HStack(spacing: 6) {
-                ForEach(0..<8, id: \.self) { _ in
-                    ForEach(photos.prefix(5), id: \.self) { url in
+                ZStack {
+                    ForEach(Array(photos.prefix(9).enumerated()), id: \.offset) { index, url in
+                        let phase = (time * 0.15 + Double(index) * 0.7).truncatingRemainder(dividingBy: 2 * .pi)
+                        let opacity = (sin(phase) + 1) / 2 * 0.75 + 0.15   // fade tra ~0.15 e 0.9
+                        let scale = 0.85 + (sin(phase) + 1) / 2 * 0.2
+                        
+                        let angle = Double(index) * 22 - 50
+                        let x = sin(Double(index) * 1.3) * geo.size.width * 0.32
+                        let y = cos(Double(index) * 0.9) * geo.size.height * 0.28
+                        let size: CGFloat = 110 + CGFloat(index % 3) * 25
+                        
                         AsyncImage(url: URL(string: url)) { phase in
                             switch phase {
                             case .success(let image):
@@ -116,15 +90,22 @@ struct LayerRow: View {
                                     .resizable()
                                     .aspectRatio(contentMode: .fill)
                             default:
-                                Color.gray.opacity(0.3)
+                                Color.gray.opacity(0.2)
                             }
                         }
-                        .frame(width: tileSize.width, height: tileSize.height)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .frame(width: size, height: size * 0.72)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .rotationEffect(.degrees(angle))
+                        .scaleEffect(scale)
+                        .opacity(opacity)
+                        .offset(x: x, y: y)
+                        .shadow(color: .black.opacity(0.45), radius: 10, x: 3, y: 5)
+                        .animation(.easeInOut(duration: 1.2), value: opacity)
                     }
                 }
             }
-            .offset(x: CGFloat(offset.truncatingRemainder(dividingBy: 2000)), y: yOffset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .ignoresSafeArea()
     }
 }

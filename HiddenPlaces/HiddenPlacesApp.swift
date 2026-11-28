@@ -2,9 +2,16 @@ import SwiftUI
 
 @main
 struct HiddenPlacesApp: App {
+    @StateObject private var auth = AuthManager.shared
+    
     var body: some Scene {
         WindowGroup {
-            HomeView()
+            if auth.isLoggedIn {
+                HomeView()
+            } else {
+                LoginView()
+            }
         }
     }
 }
+

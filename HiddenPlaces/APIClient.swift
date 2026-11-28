@@ -107,6 +107,36 @@ class APIClient {
         let (_, _) = try await URLSession.shared.data(for: request)
     }
     
+    func deleteAccount(userId: Int) async throws {
+        let url = URL(string: baseURL + "delete_account.php")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        let body: [String: Any] = ["user_id": userId]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        
+        let (data, _) = try await URLSession.shared.data(for: request)
+        if let text = String(data: data, encoding: .utf8), text.contains("error") {
+            throw NSError(domain: "DeleteAccount", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
+        }
+    }
+    
+    func deletePhoto(photoId: Int) async throws {
+        let url = URL(string: baseURL + "delete_photo.php")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        
+        let body = "photo_id=\(photoId)"
+        request.httpBody = body.data(using: .utf8)
+        
+        let (data, _) = try await URLSession.shared.data(for: request)
+        if let text = String(data: data, encoding: .utf8), text.contains("error") {
+            throw NSError(domain: "DeletePhoto", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
+        }
+    }
+    
     func fetchPlacePhotos(placeId: Int) async throws -> [PlacePhoto] {
         let url = URL(string: baseURL + "place_photos.php?place_id=\(placeId)")!
         let (data, _) = try await URLSession.shared.data(from: url)

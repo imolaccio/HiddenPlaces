@@ -8,6 +8,10 @@ struct Category: Identifiable, Codable {
     var iconName: String {
         icon ?? "mappin"
     }
+    
+    enum CodingKeys: String, CodingKey {
+        case id, name, icon
+    }
 }
 
 struct Place: Identifiable, Codable {
