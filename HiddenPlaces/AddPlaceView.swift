@@ -314,10 +314,10 @@ struct MapPickerLegacy: View {
         Map(coordinateRegion: $region, annotationItems: [MapPoint(coordinate: region.center)]) { item in
             MapMarker(coordinate: item.coordinate, tint: .red)
         }
-        .onChange(of: region.center.latitude) { _, newValue in
+        .onChange(of: region.center.latitude) { newValue in
             latitude = newValue
         }
-        .onChange(of: region.center.longitude) { _, newValue in
+        .onChange(of: region.center.longitude) { newValue in
             longitude = newValue
         }
     }

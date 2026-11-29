@@ -8,6 +8,14 @@ struct SettingsView: View {
     @State private var isDeleting = false
     @State private var deleteError: String?
     
+    var appVersion: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        return "\(version) (\(build))"
+    }
+    
+    @State private var backgroundStyle: HomeBackgroundStyle = .animation
+    
     var body: some View {
         NavigationStack {
             Form {
@@ -15,11 +23,13 @@ struct SettingsView: View {
                     Toggle("Accesso biometrico", isOn: $biometricEnabled)
                         .onChange(of: biometricEnabled) { _, newValue in
                             if newValue {
-                                authenticateBiometric { success in
-                                    if success {
-                                        UserDefaults.standard.set(true, forKey: "biometricEnabled")
-                                    } else {
-                                        biometricEnabled = false
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                    authenticateBiometric { success in
+                                        if success {
+                                            UserDefaults.standard.set(true, forKey: "biometricEnabled")
+                                        } else {
+                                            biometricEnabled = false
+                                        }
                                     }
                                 }
                             } else {
@@ -55,12 +65,38 @@ struct SettingsView: View {
                     .disabled(isDeleting)
                 }
                 
+                Section("Sfondo Home") {
+                    Picker("Stile", selection: $backgroundStyle) {
+                        ForEach(HomeBackgroundStyle.allCases, id: \.self) { style in
+                            Text(style.displayName).tag(style)
+                        }
+                    }
+                    .onChange(of: backgroundStyle) { _, newValue in
+                        UserDefaults.standard.set(newValue.rawValue, forKey: "homeBackgroundStyle")
+                    }
+                }
+                
+                Section("Informazioni") {
+                    HStack {
+                        Text("Versione")
+                        Spacer()
+                        Text(appVersion)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                
                 if let deleteError {
                     Section {
                         Text(deleteError)
                             .foregroundStyle(.red)
                             .font(.caption)
                     }
+                }
+            }
+            .onAppear {
+                if let raw = UserDefaults.standard.string(forKey: "homeBackgroundStyle"),
+                   let style = HomeBackgroundStyle(rawValue: raw) {
+                    backgroundStyle = style
                 }
             }
             .navigationTitle("Impostazioni")
@@ -80,14 +116,17 @@ struct SettingsView: View {
         let context = LAContext()
         var error: NSError?
         
-        if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
-            context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Attiva l'accesso biometrico") { success, _ in
-                DispatchQueue.main.async {
-                    completion(success)
-                }
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+            DispatchQueue.main.async {
+                completion(false)
             }
-        } else {
-            completion(false)
+            return
+        }
+        
+        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Attiva l'accesso biometrico per HiddenPlaces") { success, _ in
+            DispatchQueue.main.async {
+                completion(success)
+            }
         }
     }
     

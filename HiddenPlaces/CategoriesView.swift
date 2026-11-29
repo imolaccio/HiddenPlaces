@@ -74,7 +74,7 @@ struct CategoriesView: View {
         case 7: return "building.2.fill"
         case 8: return "party.popper.fill"
         case 9: return "house.fill"
-        case 10: return "ghost.fill"
+        case 10: return "moon.stars.fill"
         case 11: return "binoculars.fill"
         case 12: return "leaf.fill"
         default: return "mappin"
