@@ -8,8 +8,10 @@ struct PlaceDetailView: View {
     @State private var showReport = false
     @State private var showAddPhoto = false
     @State private var showMessage = false
-    @State private var selectedPhotoIndex: Int?
-    @State private var photos: [PlacePhoto] = []
+    @State private var photoGroups: [PhotoGroup] = []
+    @State private var selectedPhoto: PlacePhoto?
+    @State private var photoToDelete: PlacePhoto?
+    @State private var showDeleteConfirm = false
     
     private var currentUserId: Int? {
         auth.currentUserId
@@ -19,15 +21,42 @@ struct PlaceDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Mostra foto dalla tabella photos O image_url del luogo
-                if !photos.isEmpty {
-                    PhotoGalleryView(
-                        photos: photos,
-                        selectedIndex: $selectedPhotoIndex,
-                        currentUserId: currentUserId
-                    ) { photoId in
-                        Task {
-                            try? await APIClient.shared.deletePhoto(photoId: photoId)
-                            await loadPhotos()
+                if !photoGroups.isEmpty {
+                    ForEach(photoGroups) { group in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(group.nickname)
+                                .font(.headline)
+                            
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 10) {
+                                    ForEach(group.photos) { photo in
+                                        ZStack(alignment: .topTrailing) {
+                                            AsyncImage(url: URL(string: photo.url)) { phase in
+                                                if case .success(let image) = phase {
+                                                    image.resizable().aspectRatio(contentMode: .fill)
+                                                } else {
+                                                    Color.gray.opacity(0.3)
+                                                }
+                                            }
+                                            .frame(width: 120, height: 90)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                            .onTapGesture { selectedPhoto = photo }
+                                            
+                                            if group.userId == currentUserId {
+                                                Button {
+                                                    photoToDelete = photo
+                                                    showDeleteConfirm = true
+                                                } label: {
+                                                    Image(systemName: "xmark.circle.fill")
+                                                        .foregroundStyle(.white)
+                                                        .background(Circle().fill(.black.opacity(0.6)))
+                                                }
+                                                .padding(4)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 } else if let imageUrl = place.imageUrl, !imageUrl.isEmpty {
@@ -112,13 +141,15 @@ struct PlaceDetailView: View {
         .sheet(isPresented: $showMessage) {
             MessageView(placeId: place.id, placeName: place.name)
         }
-        .fullScreenCover(isPresented: Binding(
-            get: { selectedPhotoIndex != nil },
-            set: { if !$0 { selectedPhotoIndex = nil } }
-        )) {
-            if let index = selectedPhotoIndex, index < photos.count {
-                FullScreenPhotoView(photos: photos, startIndex: index)
+        .fullScreenCover(item: $selectedPhoto) { photo in
+            // Full screen semplice
+            AsyncImage(url: URL(string: photo.url)) { phase in
+                if case .success(let image) = phase {
+                    image.resizable().aspectRatio(contentMode: .fit)
+                }
             }
+            .background(Color.black)
+            .onTapGesture { selectedPhoto = nil }
         }
         .task {
             await loadPhotos()
@@ -126,132 +157,7 @@ struct PlaceDetailView: View {
     }
     
     func loadPhotos() async {
-        photos = (try? await APIClient.shared.fetchPlacePhotos(placeId: place.id)) ?? []
-    }
-}
-
-struct PlacePhoto: Identifiable, Codable {
-    let id: Int
-    let url: String
-    let userId: Int?
-    let username: String?
-    let createdAt: String?
-    
-    enum CodingKeys: String, CodingKey {
-        case id, url
-        case userId = "user_id"
-        case username
-        case createdAt = "created_at"
-    }
-}
-
-struct PhotoGalleryView: View {
-    let photos: [PlacePhoto]
-    @Binding var selectedIndex: Int?
-    var currentUserId: Int? = nil
-    var onDelete: ((Int) -> Void)? = nil
-    
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(photos.indices, id: \.self) { index in
-                    let photo = photos[index]
-                    let canDelete = currentUserId != nil && photo.userId == currentUserId
-                    
-                    VStack(alignment: .leading, spacing: 4) {
-                        ZStack(alignment: .topTrailing) {
-                            AsyncImage(url: URL(string: photo.url)) { phase in
-                                switch phase {
-                                case .success(let image):
-                                    image
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fill)
-                                default:
-                                    Color.gray.opacity(0.3)
-                                }
-                            }
-                            .frame(width: 120, height: 90)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .onTapGesture { selectedIndex = index }
-                            
-                            if canDelete {
-                                Button {
-                                    onDelete?(photo.id)
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.white)
-                                        .background(Circle().fill(.black.opacity(0.6)))
-                                        .padding(4)
-                                }
-                            }
-                        }
-                        
-                        if let username = photo.username {
-                            Text(username)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-struct FullScreenPhotoView: View {
-    let photos: [PlacePhoto]
-    let startIndex: Int
-    @Environment(\.dismiss) private var dismiss
-    @State private var currentIndex: Int
-    
-    init(photos: [PlacePhoto], startIndex: Int) {
-        self.photos = photos
-        self.startIndex = startIndex
-        _currentIndex = State(initialValue: startIndex)
-    }
-    
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            
-            TabView(selection: $currentIndex) {
-                ForEach(photos.indices, id: \.self) { index in
-                    AsyncImage(url: URL(string: photos[index].url)) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                        default:
-                            ProgressView()
-                        }
-                    }
-                    .tag(index)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            
-            VStack {
-                HStack {
-                    Spacer()
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.white)
-                            .padding()
-                    }
-                }
-                Spacer()
-                
-                if let username = photos[currentIndex].username {
-                    Text(username)
-                        .foregroundStyle(.white)
-                        .padding(.bottom, 40)
-                }
-            }
-        }
+        photoGroups = (try? await APIClient.shared.fetchPlacePhotos(placeId: place.id)) ?? []
     }
 }
 

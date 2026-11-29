@@ -46,7 +46,7 @@ class AuthManager: ObservableObject {
         saveSession(userId: numericId, nickname: nick, provider: "google", externalId: externalId)
     }
     
-    private func saveSession(userId: Int, nickname: String, provider: String, externalId: String) {
+    private func saveSession(userId: Int, nickname: String, provider: String, externalId: String, token: String? = nil, expiresAt: String? = nil) {
         currentUserId = userId
         self.nickname = nickname
         authProvider = provider
@@ -56,6 +56,21 @@ class AuthManager: ObservableObject {
         UserDefaults.standard.set(nickname, forKey: nicknameKey)
         UserDefaults.standard.set(provider, forKey: providerKey)
         UserDefaults.standard.set(externalId, forKey: externalIdKey)
+        
+        if let token {
+            UserDefaults.standard.set(token, forKey: "authToken")
+        }
+        if let expiresAt {
+            UserDefaults.standard.set(expiresAt, forKey: "tokenExpires")
+        }
+    }
+    
+    func isSessionValid() -> Bool {
+        guard let expires = UserDefaults.standard.string(forKey: "tokenExpires") else { return true }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        guard let date = formatter.date(from: expires) else { return false }
+        return date > Date()
     }
     
     func updateNickname(_ newNick: String) {
@@ -72,6 +87,8 @@ class AuthManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: nicknameKey)
         UserDefaults.standard.removeObject(forKey: providerKey)
         UserDefaults.standard.removeObject(forKey: externalIdKey)
+        UserDefaults.standard.removeObject(forKey: "authToken")
+        UserDefaults.standard.removeObject(forKey: "tokenExpires")
     }
 }
 

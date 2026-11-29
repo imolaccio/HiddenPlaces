@@ -44,6 +44,12 @@ struct SettingsView: View {
                     }
                 }
                 
+                Section("Gestione utente") {
+                    NavigationLink("Profilo e social") {
+                        UserProfileView()
+                    }
+                }
+                
                 Section("Account") {
                     if let nick = auth.nickname {
                         HStack {
@@ -136,7 +142,7 @@ struct SettingsView: View {
         deleteError = nil
         
         do {
-            try await APIClient.shared.deleteAccount(userId: userId)
+            try await APIClient.shared.deleteAccount()
             auth.logout()
         } catch {
             deleteError = error.localizedDescription

@@ -90,3 +90,27 @@ struct WaterAnalysis: Identifiable, Codable {
 struct PhotoItem: Codable {
     let url: String
 }
+
+struct PhotoGroup: Identifiable, Codable {
+    let userId: Int
+    let nickname: String
+    let photos: [PlacePhoto]
+    
+    var id: Int { userId }
+    
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case nickname, photos
+    }
+}
+
+struct PlacePhoto: Identifiable, Codable {
+    let id: Int
+    let url: String
+    let createdAt: String?
+    
+    enum CodingKeys: String, CodingKey {
+        case id, url
+        case createdAt = "created_at"
+    }
+}

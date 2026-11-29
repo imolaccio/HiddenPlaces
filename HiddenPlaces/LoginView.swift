@@ -1,9 +1,9 @@
 import SwiftUI
 import AuthenticationServices
+import GoogleSignIn
 
 struct LoginView: View {
     @ObservedObject var auth = AuthManager.shared
-    @State private var showGoogleAlert = false
     @State private var currentPhotoIndex = 0
     @State private var photos: [String] = []
     
@@ -45,7 +45,7 @@ struct LoginView: View {
                     .cornerRadius(12)
                     
                     Button {
-                        showGoogleAlert = true
+                        signInWithGoogle()
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "g.circle.fill")
@@ -79,10 +79,25 @@ struct LoginView: View {
         .task {
             await loadBackgroundPhotos()
         }
-        .alert("Google Sign-In", isPresented: $showGoogleAlert) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text("Per usare Google è necessario configurare il Google Sign-In SDK. Al momento usa Continua con Apple.")
+    }
+    
+    func signInWithGoogle() {
+        guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+              let rootVC = windowScene.windows.first?.rootViewController else {
+            return
+        }
+        
+        GIDSignIn.sharedInstance.signIn(withPresenting: rootVC) { result, error in
+            if let error {
+                print("Google Sign-In error: \(error.localizedDescription)")
+                return
+            }
+            
+            guard let user = result?.user,
+                  let userId = user.userID else { return }
+            
+            let nick = user.profile?.name ?? "Utente Google"
+            auth.handleGoogleSignIn(externalId: userId, suggestedNick: nick)
         }
     }
     

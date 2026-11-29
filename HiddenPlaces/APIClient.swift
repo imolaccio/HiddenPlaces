@@ -4,6 +4,19 @@ class APIClient {
     static let shared = APIClient()
     private let baseURL = "https://www.imolaccio.it/sourcedrop/api/"
     
+    private func authToken() -> String? {
+        UserDefaults.standard.string(forKey: "authToken")
+    }
+    
+    private func authorizedRequest(url: URL, method: String = "GET") -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        if let token = authToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+    
     func fetchCategories() async throws -> [Category] {
         let url = URL(string: baseURL + "categories.php")!
         let (data, _) = try await URLSession.shared.data(from: url)
@@ -56,8 +69,7 @@ class APIClient {
             .replacingOccurrences(of: "=", with: "%3D")
         
         let url = URL(string: baseURL + "upload_photo.php")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
+        var request = authorizedRequest(url: url, method: "POST")
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         
         let bodyString = "place_id=\(placeId)&photo_base64=\(encodedBase64)"
@@ -107,25 +119,57 @@ class APIClient {
         let (_, _) = try await URLSession.shared.data(for: request)
     }
     
-    func deleteAccount(userId: Int) async throws {
-        let url = URL(string: baseURL + "delete_account.php")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
+    func updateProfile(nickname: String, instagram: String, facebook: String, twitter: String, website: String) async throws {
+        let url = URL(string: baseURL + "update_profile.php")!
+        var request = authorizedRequest(url: url, method: "POST")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         
-        let body: [String: Any] = ["user_id": userId]
+        let body: [String: String] = [
+            "nickname": nickname,
+            "instagram": instagram,
+            "facebook": facebook,
+            "twitter": twitter,
+            "website": website
+        ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         
         let (data, _) = try await URLSession.shared.data(for: request)
-        if let text = String(data: data, encoding: .utf8), text.contains("error") {
-            throw NSError(domain: "DeleteAccount", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let error = json["error"] as? String {
+            throw NSError(domain: "Profile", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+        }
+    }
+    
+    func updateNickname(_ nickname: String) async throws {
+        let url = URL(string: baseURL + "update_nickname.php")!
+        var request = authorizedRequest(url: url, method: "POST")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        let body: [String: String] = ["nickname": nickname]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        
+        let (data, _) = try await URLSession.shared.data(for: request)
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let error = json["error"] as? String {
+            throw NSError(domain: "Nickname", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+        }
+    }
+    
+    func deleteAccount() async throws {
+        let url = URL(string: baseURL + "delete_account.php")!
+        var request = authorizedRequest(url: url, method: "POST")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        let (data, _) = try await URLSession.shared.data(for: request)
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let error = json["error"] as? String {
+            throw NSError(domain: "DeleteAccount", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
         }
     }
     
     func deletePhoto(photoId: Int) async throws {
         let url = URL(string: baseURL + "delete_photo.php")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
+        var request = authorizedRequest(url: url, method: "POST")
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         
         let body = "photo_id=\(photoId)"
@@ -137,10 +181,10 @@ class APIClient {
         }
     }
     
-    func fetchPlacePhotos(placeId: Int) async throws -> [PlacePhoto] {
+    func fetchPlacePhotos(placeId: Int) async throws -> [PhotoGroup] {
         let url = URL(string: baseURL + "place_photos.php?place_id=\(placeId)")!
         let (data, _) = try await URLSession.shared.data(from: url)
-        return try JSONDecoder().decode([PlacePhoto].self, from: data)
+        return try JSONDecoder().decode([PhotoGroup].self, from: data)
     }
     
     func sendMessage(placeId: Int, message: String) async throws {

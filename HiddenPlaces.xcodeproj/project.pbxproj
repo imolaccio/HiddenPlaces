@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		B51B0D5B30BC2F05001A4FB4 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B51B0D5A30BC2F05001A4FB4 /* GoogleSignIn */; };
+		B51B0D5D30BC2F05001A4FB4 /* GoogleSignInSwift in Frameworks */ = {isa = PBXBuildFile; productRef = B51B0D5C30BC2F05001A4FB4 /* GoogleSignInSwift */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		B55F266130B1D17D00B4F0CE /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -65,6 +70,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B51B0D5B30BC2F05001A4FB4 /* GoogleSignIn in Frameworks */,
+				B51B0D5D30BC2F05001A4FB4 /* GoogleSignInSwift in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -125,6 +132,8 @@
 			);
 			name = HiddenPlaces;
 			packageProductDependencies = (
+				B51B0D5A30BC2F05001A4FB4 /* GoogleSignIn */,
+				B51B0D5C30BC2F05001A4FB4 /* GoogleSignInSwift */,
 			);
 			productName = HiddenPlaces;
 			productReference = B55F264C30B1D17900B4F0CE /* HiddenPlaces.app */;
@@ -208,6 +217,9 @@
 			);
 			mainGroup = B55F264330B1D17900B4F0CE;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				B51B0D5930BC2F05001A4FB4 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B55F264D30B1D17900B4F0CE /* Products */;
 			projectDirPath = "";
@@ -296,6 +308,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = HiddenPlaces/Info.plist;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "HiddenPlaces usa Face ID per sbloccare l'app in modo rapido e sicuro.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -336,6 +349,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = HiddenPlaces/Info.plist;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "HiddenPlaces usa Face ID per sbloccare l'app in modo rapido e sicuro.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -606,6 +620,30 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		B51B0D5930BC2F05001A4FB4 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 10.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B51B0D5A30BC2F05001A4FB4 /* GoogleSignIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B51B0D5930BC2F05001A4FB4 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignIn;
+		};
+		B51B0D5C30BC2F05001A4FB4 /* GoogleSignInSwift */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B51B0D5930BC2F05001A4FB4 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignInSwift;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = B55F264430B1D17900B4F0CE /* Project object */;
 }

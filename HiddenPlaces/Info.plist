@@ -2,8 +2,19 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSFaceIDUsageDescription</key>
-	<string>HiddenPlaces usa Face ID per sbloccare l&apos;app in modo rapido e sicuro.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.599656840687-27v706837ccopbp8ha2r7jh6erk5727p</string>
+			</array>
+		</dict>
+	</array>
+	<key>GIDClientID</key>
+	<string>599656840687-27v706837ccopbp8ha2r7jh6erk5727p.apps.googleusercontent.com</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UIBackgroundModes</key>
