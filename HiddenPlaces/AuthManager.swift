@@ -28,12 +28,10 @@ class AuthManager: ObservableObject {
         switch result {
         case .success(let auth):
             if let credential = auth.credential as? ASAuthorizationAppleIDCredential {
-                let externalId = credential.user // identificativo opaco Apple
-                let numericId = abs(externalId.hashValue % 1_000_000)
-                
-                // Non salviamo nome/cognome/email. Solo nick generico se vuoto.
-                let nick = "Utente\(numericId % 10000)"
-                saveSession(userId: numericId, nickname: nick, provider: "apple", externalId: externalId)
+                let externalId = credential.user
+                Task {
+                    await registerOrLogin(externalId: externalId, provider: "apple", suggestedNick: nil)
+                }
             }
         case .failure(let error):
             print("Sign in with Apple failed: \(error.localizedDescription)")
@@ -41,9 +39,29 @@ class AuthManager: ObservableObject {
     }
     
     func handleGoogleSignIn(externalId: String, suggestedNick: String? = nil) {
-        let numericId = abs(externalId.hashValue % 1_000_000)
-        let nick = suggestedNick ?? "Utente\(numericId % 10000)"
-        saveSession(userId: numericId, nickname: nick, provider: "google", externalId: externalId)
+        Task {
+            await registerOrLogin(externalId: externalId, provider: "google", suggestedNick: suggestedNick)
+        }
+    }
+    
+    private func registerOrLogin(externalId: String, provider: String, suggestedNick: String?) async {
+        do {
+            let result = try await APIClient.shared.registerOrLogin(
+                externalId: externalId,
+                provider: provider,
+                nickname: suggestedNick
+            )
+            saveSession(
+                userId: result.userId,
+                nickname: result.nickname,
+                provider: provider,
+                externalId: externalId,
+                token: result.token,
+                expiresAt: result.expiresAt
+            )
+        } catch {
+            print("Login server error: \(error.localizedDescription)")
+        }
     }
     
     private func saveSession(userId: Int, nickname: String, provider: String, externalId: String, token: String? = nil, expiresAt: String? = nil) {

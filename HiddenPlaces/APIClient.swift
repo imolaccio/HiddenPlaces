@@ -13,13 +13,87 @@ class APIClient {
         request.httpMethod = method
         if let token = authToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            // Fallback: alcuni hosting rimuovono l'header Authorization
+            if method == "GET" {
+                var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+                var items = components?.queryItems ?? []
+                items.append(URLQueryItem(name: "token", value: token))
+                components?.queryItems = items
+                if let newUrl = components?.url {
+                    request.url = newUrl
+                }
+            }
         }
         return request
     }
     
+    struct LoginResult {
+        let userId: Int
+        let nickname: String
+        let token: String?
+        let expiresAt: String?
+    }
+    
+    func registerOrLogin(externalId: String, provider: String, nickname: String?) async throws -> LoginResult {
+        let url = URL(string: baseURL + "register_or_login.php")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        let body: [String: String] = [
+            "external_id": externalId,
+            "provider": provider,
+            "nickname": nickname ?? ""
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        
+        let (data, _) = try await URLSession.shared.data(for: request)
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let userId = json["user_id"] as? Int,
+              let nick = json["nickname"] as? String else {
+            throw NSError(domain: "Login", code: 1, userInfo: [NSLocalizedDescriptionKey: "Risposta server non valida"])
+        }
+        
+        return LoginResult(
+            userId: userId,
+            nickname: nick,
+            token: json["token"] as? String,
+            expiresAt: json["expires_at"] as? String
+        )
+    }
+    
+    func checkSession() async -> Bool {
+        let url = URL(string: baseURL + "check_session.php")!
+        var request = authorizedRequest(url: url)
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, http.statusCode == 401 {
+                return false
+            }
+            if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let valid = json["valid"] as? Bool {
+                return valid
+            }
+            return false
+        } catch {
+            return false
+        }
+    }
+    
+    private func handleResponse(_ data: Data, _ response: URLResponse) throws {
+        // Temporaneamente disattivato per debug
+        // if let http = response as? HTTPURLResponse, http.statusCode == 401 {
+        //     DispatchQueue.main.async {
+        //         AuthManager.shared.logout()
+        //     }
+        // }
+    }
+    
     func fetchCategories() async throws -> [Category] {
         let url = URL(string: baseURL + "categories.php")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = authorizedRequest(url: url)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
         return try JSONDecoder().decode([Category].self, from: data)
     }
     
@@ -28,13 +102,17 @@ class APIClient {
         if let categoryId {
             components.queryItems = [URLQueryItem(name: "category_id", value: "\(categoryId)")]
         }
-        let (data, _) = try await URLSession.shared.data(from: components.url!)
+        let request = authorizedRequest(url: components.url!)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
         return try JSONDecoder().decode([Place].self, from: data)
     }
     
     func fetchPhotos() async throws -> [PhotoItem] {
         let url = URL(string: baseURL + "photos.php")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = authorizedRequest(url: url)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
         return try JSONDecoder().decode([PhotoItem].self, from: data)
     }
     
@@ -156,14 +234,21 @@ class APIClient {
     }
     
     func deleteAccount() async throws {
-        let url = URL(string: baseURL + "delete_account.php")!
-        var request = authorizedRequest(url: url, method: "POST")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard let token = authToken() else {
+            throw NSError(domain: "Auth", code: 401, userInfo: [NSLocalizedDescriptionKey: "Nessun token"])
+        }
         
-        let (data, _) = try await URLSession.shared.data(for: request)
-        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let error = json["error"] as? String {
-            throw NSError(domain: "DeleteAccount", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+        var components = URLComponents(string: baseURL + "delete_account.php")!
+        components.queryItems = [URLQueryItem(name: "token", value: token)]
+        
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "POST"
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
+        
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            let text = String(data: data, encoding: .utf8) ?? "Errore"
+            throw NSError(domain: "DeleteAccount", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: text])
         }
     }
     
@@ -183,7 +268,9 @@ class APIClient {
     
     func fetchPlacePhotos(placeId: Int) async throws -> [PhotoGroup] {
         let url = URL(string: baseURL + "place_photos.php?place_id=\(placeId)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = authorizedRequest(url: url)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
         return try JSONDecoder().decode([PhotoGroup].self, from: data)
     }
     

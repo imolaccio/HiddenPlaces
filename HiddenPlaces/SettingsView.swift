@@ -60,6 +60,10 @@ struct SettingsView: View {
                         }
                     }
                     
+                    Button("Esci") {
+                        auth.logout()
+                    }
+                    
                     Button(role: .destructive) {
                         showDeleteConfirm = true
                     } label: {
@@ -137,7 +141,6 @@ struct SettingsView: View {
     }
     
     func deleteAccount() async {
-        guard let userId = auth.currentUserId else { return }
         isDeleting = true
         deleteError = nil
         
@@ -146,6 +149,8 @@ struct SettingsView: View {
             auth.logout()
         } catch {
             deleteError = error.localizedDescription
+            // Anche se fallisce, forza logout locale
+            auth.logout()
         }
         
         isDeleting = false
