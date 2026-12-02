@@ -1,5 +1,6 @@
 import SwiftUI
 import LocalAuthentication
+import UserNotifications
 
 struct SettingsView: View {
     @ObservedObject var auth = AuthManager.shared
@@ -7,14 +8,13 @@ struct SettingsView: View {
     @State private var showDeleteConfirm = false
     @State private var isDeleting = false
     @State private var deleteError: String?
+    @State private var backgroundStyle: HomeBackgroundStyle = .animation
     
     var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         return "\(version) (\(build))"
     }
-    
-    @State private var backgroundStyle: HomeBackgroundStyle = .animation
     
     var body: some View {
         NavigationStack {
@@ -23,13 +23,11 @@ struct SettingsView: View {
                     Toggle("Accesso biometrico", isOn: $biometricEnabled)
                         .onChange(of: biometricEnabled) { _, newValue in
                             if newValue {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                                    authenticateBiometric { success in
-                                        if success {
-                                            UserDefaults.standard.set(true, forKey: "biometricEnabled")
-                                        } else {
-                                            biometricEnabled = false
-                                        }
+                                authenticateBiometric { success in
+                                    if success {
+                                        UserDefaults.standard.set(true, forKey: "biometricEnabled")
+                                    } else {
+                                        biometricEnabled = false
                                     }
                                 }
                             } else {
@@ -48,9 +46,7 @@ struct SettingsView: View {
                     NavigationLink("Profilo e social") {
                         UserProfileView()
                     }
-                }
-                
-                Section("Account") {
+                    
                     if let nick = auth.nickname {
                         HStack {
                             Text("Nickname")
@@ -73,6 +69,19 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(isDeleting)
+                }
+                
+                Section("Notifiche") {
+                    Button("Attiva notifiche") {
+                        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
+                            print("=== Notifiche: \(granted) ===")
+                            if granted {
+                                DispatchQueue.main.async {
+                                    UIApplication.shared.registerForRemoteNotifications()
+                                }
+                            }
+                        }
+                    }
                 }
                 
                 Section("Sfondo Home") {
@@ -117,7 +126,7 @@ struct SettingsView: View {
                     Task { await deleteAccount() }
                 }
             } message: {
-                Text("Verranno eliminati il tuo account e tutte le foto che hai caricato. I luoghi resteranno visibili senza le tue foto e con l'indicazione \"utente eliminato\".")
+                Text("Verranno eliminati il tuo account e tutte le foto che hai caricato.")
             }
         }
     }
@@ -127,16 +136,12 @@ struct SettingsView: View {
         var error: NSError?
         
         guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
-            DispatchQueue.main.async {
-                completion(false)
-            }
+            DispatchQueue.main.async { completion(false) }
             return
         }
         
-        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Attiva l'accesso biometrico per HiddenPlaces") { success, _ in
-            DispatchQueue.main.async {
-                completion(success)
-            }
+        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Attiva l'accesso biometrico") { success, _ in
+            DispatchQueue.main.async { completion(success) }
         }
     }
     
@@ -149,7 +154,6 @@ struct SettingsView: View {
             auth.logout()
         } catch {
             deleteError = error.localizedDescription
-            // Anche se fallisce, forza logout locale
             auth.logout()
         }
         

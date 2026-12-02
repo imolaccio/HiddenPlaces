@@ -41,18 +41,6 @@ struct PlaceDetailView: View {
                                             .frame(width: 120, height: 90)
                                             .clipShape(RoundedRectangle(cornerRadius: 8))
                                             .onTapGesture { selectedPhoto = photo }
-                                            
-                                            if group.userId == currentUserId {
-                                                Button {
-                                                    photoToDelete = photo
-                                                    showDeleteConfirm = true
-                                                } label: {
-                                                    Image(systemName: "xmark.circle.fill")
-                                                        .foregroundStyle(.white)
-                                                        .background(Circle().fill(.black.opacity(0.6)))
-                                                }
-                                                .padding(4)
-                                            }
                                         }
                                     }
                                 }
@@ -142,14 +130,32 @@ struct PlaceDetailView: View {
             MessageView(placeId: place.id, placeName: place.name)
         }
         .fullScreenCover(item: $selectedPhoto) { photo in
-            // Full screen semplice
-            AsyncImage(url: URL(string: photo.url)) { phase in
-                if case .success(let image) = phase {
-                    image.resizable().aspectRatio(contentMode: .fit)
+            PhotoPagerView(
+                groups: photoGroups,
+                startPhoto: photo,
+                currentUserId: currentUserId
+            ) { photoToDelete in
+                self.photoToDelete = photoToDelete
+                showDeleteConfirm = true
+            }
+        }
+        .alert("Elimina foto", isPresented: $showDeleteConfirm) {
+            Button("Annulla", role: .cancel) { photoToDelete = nil }
+            Button("Elimina", role: .destructive) {
+                if let photo = photoToDelete {
+                    Task {
+                        do {
+                            try await APIClient.shared.deletePhoto(photoId: photo.id)
+                            await loadPhotos()
+                        } catch {
+                            print("Errore cancellazione: \(error.localizedDescription)")
+                        }
+                        photoToDelete = nil
+                    }
                 }
             }
-            .background(Color.black)
-            .onTapGesture { selectedPhoto = nil }
+        } message: {
+            Text("Vuoi davvero eliminare questa foto?")
         }
         .task {
             await loadPhotos()
@@ -158,6 +164,83 @@ struct PlaceDetailView: View {
     
     func loadPhotos() async {
         photoGroups = (try? await APIClient.shared.fetchPlacePhotos(placeId: place.id)) ?? []
+    }
+}
+
+struct PhotoPagerView: View {
+    let groups: [PhotoGroup]
+    let startPhoto: PlacePhoto
+    let currentUserId: Int?
+    let onDelete: (PlacePhoto) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var currentIndex = 0
+    
+    private var allPhotos: [PlacePhoto] {
+        groups.flatMap { $0.photos }
+    }
+    
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            
+            TabView(selection: $currentIndex) {
+                ForEach(allPhotos.indices, id: \.self) { index in
+                    AsyncImage(url: URL(string: allPhotos[index].url)) { phase in
+                        if case .success(let image) = phase {
+                            image.resizable().aspectRatio(contentMode: .fit)
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                    .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .always))
+            
+            VStack {
+                HStack {
+                    Spacer()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.largeTitle)
+                            .foregroundStyle(.white)
+                            .padding()
+                    }
+                }
+                Spacer()
+                
+                if currentIndex < allPhotos.count {
+                    let photo = allPhotos[currentIndex]
+                    HStack {
+                        if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
+                            Text(group.nickname)
+                                .foregroundStyle(.white)
+                                .padding()
+                        }
+                        Spacer()
+                        if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }),
+                           group.userId == currentUserId {
+                            Button {
+                                onDelete(photo)
+                                dismiss()
+                            } label: {
+                                Image(systemName: "trash.circle.fill")
+                                    .font(.largeTitle)
+                                    .foregroundStyle(.red)
+                                    .padding()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear {
+            if let index = allPhotos.firstIndex(where: { $0.id == startPhoto.id }) {
+                currentIndex = index
+            }
+        }
     }
 }
 

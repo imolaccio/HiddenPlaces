@@ -89,6 +89,22 @@ class APIClient {
         // }
     }
     
+    func registerDevice(token: String) async throws {
+        guard let authToken = authToken() else { return }
+        
+        var components = URLComponents(string: baseURL + "register_device.php")!
+        components.queryItems = [URLQueryItem(name: "token", value: authToken)]
+        
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        
+        let body = "device_token=\(token)&token=\(authToken)"
+        request.httpBody = body.data(using: .utf8)
+        
+        let (_, _) = try await URLSession.shared.data(for: request)
+    }
+    
     func fetchCategories() async throws -> [Category] {
         let url = URL(string: baseURL + "categories.php")!
         let request = authorizedRequest(url: url)
@@ -137,52 +153,38 @@ class APIClient {
         return result["id"] ?? 0
     }
     
-    func uploadPhoto(placeId: Int, imageData: Data) async throws -> String {
+    func uploadPhoto(placeId: Int, imageData: Data, fileExtension: String = "jpg") async throws -> String {
         let base64 = imageData.base64EncodedString()
-        
-        // Codifica correttamente per form-urlencoded (+ / = diventano %2B %2F %3D)
         let encodedBase64 = base64
             .replacingOccurrences(of: "+", with: "%2B")
             .replacingOccurrences(of: "/", with: "%2F")
             .replacingOccurrences(of: "=", with: "%3D")
         
-        let url = URL(string: baseURL + "upload_photo.php")!
-        var request = authorizedRequest(url: url, method: "POST")
+        guard let token = authToken() else {
+            throw NSError(domain: "Upload", code: 401, userInfo: [NSLocalizedDescriptionKey: "Token mancante in app. Fai di nuovo il login."])
+        }
+        
+        var request = URLRequest(url: URL(string: baseURL + "upload_photo.php")!)
+        request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         
-        let bodyString = "place_id=\(placeId)&photo_base64=\(encodedBase64)"
+        // Token sia nel body che come header
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        
+        let bodyString = "place_id=\(placeId)&photo_base64=\(encodedBase64)&extension=\(fileExtension)&token=\(token)"
         request.httpBody = bodyString.data(using: .utf8)
         
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, _) = try await URLSession.shared.data(for: request)
         
-        // Log per debug
-        if let httpResponse = response as? HTTPURLResponse {
-            print("Status code: \(httpResponse.statusCode)")
-        }
-        if let responseString = String(data: data, encoding: .utf8) {
-            print("Risposta server: \(responseString)")
-        }
-        
-        // Parsing robusto della risposta
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let error = json["error"] as? String {
                 throw NSError(domain: "Upload", code: 2, userInfo: [NSLocalizedDescriptionKey: error])
             }
-            if let url = json["url"] as? String, !url.isEmpty {
+            if let url = json["url"] as? String {
                 return url
             }
-            if let success = json["success"] as? Bool, success, let filename = json["filename"] as? String {
-                // Fallback se manca l'url
-                return "https://www.imolaccio.it/sourcedrop/uploads/\(filename)"
-            }
         }
-        
-        // Se non è JSON valido, mostra il testo
-        if let text = String(data: data, encoding: .utf8), !text.isEmpty {
-            throw NSError(domain: "Upload", code: 3, userInfo: [NSLocalizedDescriptionKey: "Errore server: \(text.prefix(300))"])
-        }
-        
-        throw NSError(domain: "Upload", code: 4, userInfo: [NSLocalizedDescriptionKey: "Risposta vuota dal server"])
+        throw NSError(domain: "Upload", code: 3, userInfo: [NSLocalizedDescriptionKey: "Errore upload"])
     }
     
     func requestCategory(name: String, reason: String) async throws {
@@ -253,16 +255,24 @@ class APIClient {
     }
     
     func deletePhoto(photoId: Int) async throws {
-        let url = URL(string: baseURL + "delete_photo.php")!
-        var request = authorizedRequest(url: url, method: "POST")
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        guard let token = authToken() else {
+            throw NSError(domain: "DeletePhoto", code: 401, userInfo: [NSLocalizedDescriptionKey: "Token mancante"])
+        }
         
-        let body = "photo_id=\(photoId)"
-        request.httpBody = body.data(using: .utf8)
+        var components = URLComponents(string: baseURL + "delete_photo.php")!
+        components.queryItems = [
+            URLQueryItem(name: "photo_id", value: "\(photoId)"),
+            URLQueryItem(name: "token", value: token)
+        ]
         
-        let (data, _) = try await URLSession.shared.data(for: request)
-        if let text = String(data: data, encoding: .utf8), text.contains("error") {
-            throw NSError(domain: "DeletePhoto", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "POST"
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
+        
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            let text = String(data: data, encoding: .utf8) ?? "Errore"
+            throw NSError(domain: "DeletePhoto", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: text])
         }
     }
     

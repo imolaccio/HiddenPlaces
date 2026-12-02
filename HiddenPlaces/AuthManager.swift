@@ -51,14 +51,16 @@ class AuthManager: ObservableObject {
                 provider: provider,
                 nickname: suggestedNick
             )
-            saveSession(
-                userId: result.userId,
-                nickname: result.nickname,
-                provider: provider,
-                externalId: externalId,
-                token: result.token,
-                expiresAt: result.expiresAt
-            )
+            await MainActor.run {
+                saveSession(
+                    userId: result.userId,
+                    nickname: result.nickname,
+                    provider: provider,
+                    externalId: externalId,
+                    token: result.token,
+                    expiresAt: result.expiresAt
+                )
+            }
         } catch {
             print("Login server error: \(error.localizedDescription)")
         }
