@@ -18,15 +18,13 @@ enum HomeBackgroundStyle: String, CaseIterable {
 
 struct HomeView: View {
     @State private var photos: [String] = []
-    @State private var currentIndex = 0
-    @State private var nextIndex = 1
+    @State private var currentUrl: String = ""
+    @State private var nextUrl: String = ""
+    @State private var opacity: Double = 1.0
     @State private var isVisible = true
-    @State private var showBlur = false
-    @State private var crossfadeProgress: Double = 0
     @State private var backgroundStyle: HomeBackgroundStyle = .animation
     @State private var fixedPhotoUrl: String?
-    
-    let timer = Timer.publish(every: 5.5, on: .main, in: .common).autoconnect()
+    @State private var index = 0
     
     var body: some View {
         NavigationStack {
@@ -39,6 +37,7 @@ struct HomeView: View {
                         navIcon("map", destination: HiddenPlacesMapView())
                         navIcon("square.grid.2x2", destination: CategoriesView())
                         navIcon("plus", destination: AddPlaceView())
+                        navIcon("message", destination: UserMessagesView())
                         navIcon("gearshape", destination: SettingsView())
                     }
                     .padding(.bottom, 50)
@@ -50,32 +49,41 @@ struct HomeView: View {
                 loadBackgroundPreference()
             }
             .onDisappear { isVisible = false }
-            .onReceive(timer) { _ in
-                guard isVisible, backgroundStyle == .animation, !photos.isEmpty else { return }
-                performTransition()
-            }
             .task {
                 await loadPhotos()
+                startSlideshow()
             }
         }
     }
     
-    func performTransition() {
-        let count = photos.isEmpty ? samplePhotos().count : photos.count
-        nextIndex = (currentIndex + 1) % count
+    func startSlideshow() {
+        guard !photos.isEmpty else { return }
+        currentUrl = photos[0]
+        index = 1
         
-        withAnimation(.easeIn(duration: 0.5)) {
-            showBlur = true
+        Timer.scheduledTimer(withTimeInterval: 3.5, repeats: true) { _ in
+            guard isVisible, backgroundStyle == .animation else { return }
+            loadAndTransition()
         }
+    }
+    
+    func loadAndTransition() {
+        let next = photos[index % photos.count]
+        index += 1
         
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            withAnimation(.easeInOut(duration: 0.9)) {
-                crossfadeProgress = 1.0
+        // Precarica la prossima
+        let loader = AsyncImage(url: URL(string: next))
+        
+        // Quando è pronta, fai la transizione
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            withAnimation(.easeInOut(duration: 0.8)) {
+                opacity = 0
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.95) {
-                currentIndex = nextIndex
-                crossfadeProgress = 0
-                showBlur = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                currentUrl = next
+                withAnimation(.easeInOut(duration: 0.8)) {
+                    opacity = 1
+                }
             }
         }
     }
@@ -84,13 +92,20 @@ struct HomeView: View {
     var backgroundView: some View {
         switch backgroundStyle {
         case .animation:
-            CrossfadeBackground(
-                photos: photos.isEmpty ? samplePhotos() : photos,
-                currentIndex: currentIndex,
-                nextIndex: nextIndex,
-                crossfadeProgress: crossfadeProgress,
-                showBlur: showBlur
-            )
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if !currentUrl.isEmpty {
+                    AsyncImage(url: URL(string: currentUrl)) { phase in
+                        if case .success(let image) = phase {
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .ignoresSafeArea()
+                                .opacity(opacity)
+                        }
+                    }
+                }
+            }
         case .black:
             Color.black.ignoresSafeArea()
         case .white:
@@ -138,68 +153,15 @@ struct HomeView: View {
             if !result.isEmpty {
                 photos = result.map { $0.url }
                 fixedPhotoUrl = result.randomElement()?.url
+            } else {
+                photos = samplePhotos()
             }
-        } catch { }
+        } catch {
+            photos = samplePhotos()
+        }
     }
     
     func samplePhotos() -> [String] {
         (1...6).map { "https://picsum.photos/900/1600?\($0)" }
-    }
-}
-
-struct CrossfadeBackground: View {
-    let photos: [String]
-    let currentIndex: Int
-    let nextIndex: Int
-    let crossfadeProgress: Double
-    let showBlur: Bool
-    
-    @State private var scale: CGFloat = 1.0
-    
-    var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                Color.black
-                
-                // Foto corrente
-                if currentIndex < photos.count {
-                    photoView(url: photos[currentIndex], geo: geo)
-                        .scaleEffect(scale)
-                        .blur(radius: showBlur ? 18 : 0)
-                        .opacity(1.0 - crossfadeProgress)
-                        .onAppear {
-                            scale = 1.0
-                            withAnimation(.easeInOut(duration: 4.8)) {
-                                scale = 1.15
-                            }
-                        }
-                }
-                
-                // Foto successiva (fade in)
-                if nextIndex < photos.count && crossfadeProgress > 0 {
-                    photoView(url: photos[nextIndex], geo: geo)
-                        .opacity(crossfadeProgress)
-                }
-                
-                Color.black.opacity(0.22)
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
-        }
-        .ignoresSafeArea()
-    }
-    
-    @ViewBuilder
-    func photoView(url: String, geo: GeometryProxy) -> some View {
-        AsyncImage(url: URL(string: url)) { phase in
-            if case .success(let image) = phase {
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: geo.size.width, height: geo.size.height)
-            } else {
-                Color.black
-            }
-        }
     }
 }

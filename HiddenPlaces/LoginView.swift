@@ -11,13 +11,27 @@ struct LoginView: View {
     
     var body: some View {
         ZStack {
-            CrossfadeBackground(
-                photos: photos.isEmpty ? samplePhotos() : photos,
-                currentIndex: currentPhotoIndex,
-                nextIndex: (currentPhotoIndex + 1) % max(photos.count, 1),
-                crossfadeProgress: 0,
-                showBlur: false
-            )
+            if photos.isEmpty {
+                Color.black.ignoresSafeArea()
+            } else {
+                TabView(selection: $currentPhotoIndex) {
+                    ForEach(photos.indices, id: \.self) { index in
+                        AsyncImage(url: URL(string: photos[index])) { phase in
+                            if case .success(let image) = phase {
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                                    .ignoresSafeArea()
+                            } else {
+                                Color.black
+                            }
+                        }
+                        .tag(index)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .ignoresSafeArea()
+            }
             
             VStack(spacing: 0) {
                 Spacer()

@@ -12,6 +12,9 @@ struct PlaceDetailView: View {
     @State private var selectedPhoto: PlacePhoto?
     @State private var photoToDelete: PlacePhoto?
     @State private var showDeleteConfirm = false
+    @State private var showProfile = false
+    @State private var selectedUserId: Int = 0
+    @State private var selectedNickname: String = ""
     
     private var currentUserId: Int? {
         auth.currentUserId
@@ -24,8 +27,14 @@ struct PlaceDetailView: View {
                 if !photoGroups.isEmpty {
                     ForEach(photoGroups) { group in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(group.nickname)
-                                .font(.headline)
+                            Button {
+                                selectedUserId = group.userId
+                                selectedNickname = group.nickname
+                                showProfile = true
+                            } label: {
+                                Text(group.nickname)
+                                    .font(.headline)
+                            }
                             
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 10) {
@@ -94,13 +103,6 @@ struct PlaceDetailView: View {
                         Label("Aggiungi foto", systemImage: "photo.badge.plus")
                     }
                     .buttonStyle(.bordered)
-                    
-                    Button {
-                        showMessage = true
-                    } label: {
-                        Label("Messaggio", systemImage: "message")
-                    }
-                    .buttonStyle(.bordered)
                 }
                 
                 if !place.analyses.isEmpty {
@@ -127,7 +129,12 @@ struct PlaceDetailView: View {
             }
         }
         .sheet(isPresented: $showMessage) {
-            MessageView(placeId: place.id, placeName: place.name)
+            MessageView(toUserId: 0, placeId: place.id, placeName: place.name)
+        }
+        .sheet(isPresented: $showProfile) {
+            NavigationStack {
+                UserPublicProfileView(userId: selectedUserId, nickname: selectedNickname)
+            }
         }
         .fullScreenCover(item: $selectedPhoto) { photo in
             PhotoPagerView(
@@ -174,6 +181,10 @@ struct PhotoPagerView: View {
     let onDelete: (PlacePhoto) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var currentIndex = 0
+    @State private var showProfile = false
+    @State private var showMessage = false
+    @State private var selectedUserId: Int = 0
+    @State private var selectedNickname: String = ""
     
     private var allPhotos: [PlacePhoto] {
         groups.flatMap { $0.photos }
@@ -215,11 +226,29 @@ struct PhotoPagerView: View {
                     let photo = allPhotos[currentIndex]
                     HStack {
                         if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
-                            Text(group.nickname)
+                            Button {
+                                selectedUserId = group.userId
+                                selectedNickname = group.nickname
+                                showProfile = true
+                            } label: {
+                                Text(group.nickname)
+                                    .foregroundStyle(.white)
+                                    .padding()
+                                    .background(.ultraThinMaterial)
+                                    .cornerRadius(8)
+                            }
+                        }
+                        Spacer()
+                        
+                        Button {
+                            showMessage = true
+                        } label: {
+                            Image(systemName: "message.circle.fill")
+                                .font(.largeTitle)
                                 .foregroundStyle(.white)
                                 .padding()
                         }
-                        Spacer()
+                        
                         if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }),
                            group.userId == currentUserId {
                             Button {
@@ -240,6 +269,14 @@ struct PhotoPagerView: View {
             if let index = allPhotos.firstIndex(where: { $0.id == startPhoto.id }) {
                 currentIndex = index
             }
+        }
+        .sheet(isPresented: $showProfile) {
+            NavigationStack {
+                UserPublicProfileView(userId: selectedUserId, nickname: selectedNickname)
+            }
+        }
+        .sheet(isPresented: $showMessage) {
+            MessageView(toUserId: selectedUserId, placeId: 0, placeName: selectedNickname)
         }
     }
 }
@@ -326,6 +363,7 @@ struct AddPhotoView: View {
 }
 
 struct MessageView: View {
+    let toUserId: Int
     let placeId: Int
     let placeName: String
     @Environment(\.dismiss) private var dismiss
@@ -337,7 +375,7 @@ struct MessageView: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("Messaggio per il creatore di \(placeName)")
+                    Text("Messaggio da te a \(placeName)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -368,7 +406,7 @@ struct MessageView: View {
     
     func send() async {
         isLoading = true
-        try? await APIClient.shared.sendMessage(placeId: placeId, message: message)
+        try? await APIClient.shared.sendMessage(toUserId: toUserId, placeId: placeId, message: message)
         isLoading = false
         showSuccess = true
     }

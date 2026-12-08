@@ -33,6 +33,20 @@ struct Place: Identifiable, Codable {
         case photos, analyses
     }
     
+
+    init(id: Int, name: String, description: String? = nil, history: String? = nil, latitude: Double? = nil, longitude: Double? = nil, categoryId: Int? = nil, imageUrl: String? = nil) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.history = history
+        self.latitude = latitude
+        self.longitude = longitude
+        self.categoryId = categoryId
+        self.imageUrl = imageUrl
+        self.photos = []
+        self.analyses = []
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
@@ -112,5 +126,47 @@ struct PlacePhoto: Identifiable, Codable {
     enum CodingKeys: String, CodingKey {
         case id, url
         case createdAt = "created_at"
+    }
+}
+
+struct UserGallery: Identifiable, Codable {
+    let placeId: Int
+    let placeName: String
+    let photoCount: Int
+    
+    var id: Int { placeId }
+    
+    enum CodingKeys: String, CodingKey {
+        case placeId = "place_id"
+        case placeName = "place_name"
+        case photoCount = "photo_count"
+    }
+}
+
+struct UserGalleryCategory: Identifiable, Codable {
+    let categoryId: Int
+    let categoryName: String
+    let places: [UserGalleryPlace]
+    
+    var id: Int { categoryId }
+    
+    enum CodingKeys: String, CodingKey {
+        case categoryId = "category_id"
+        case categoryName = "category_name"
+        case places
+    }
+}
+
+struct UserGalleryPlace: Identifiable, Codable {
+    let placeId: Int
+    let placeName: String
+    let photoCount: Int
+    
+    var id: Int { placeId }
+    
+    enum CodingKeys: String, CodingKey {
+        case placeId = "place_id"
+        case placeName = "place_name"
+        case photoCount = "photo_count"
     }
 }

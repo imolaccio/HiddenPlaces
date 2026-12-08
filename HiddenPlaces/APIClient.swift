@@ -200,16 +200,25 @@ class APIClient {
     }
     
     func updateProfile(nickname: String, instagram: String, facebook: String, twitter: String, website: String) async throws {
-        let url = URL(string: baseURL + "update_profile.php")!
-        var request = authorizedRequest(url: url, method: "POST")
+        guard let token = authToken() else {
+            throw NSError(domain: "Profile", code: 401, userInfo: [NSLocalizedDescriptionKey: "Token mancante. Fai di nuovo il login."])
+        }
+        
+        var components = URLComponents(string: baseURL + "update_profile.php")!
+        components.queryItems = [URLQueryItem(name: "token", value: token)]
+        
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         
         let body: [String: String] = [
             "nickname": nickname,
             "instagram": instagram,
             "facebook": facebook,
             "twitter": twitter,
-            "website": website
+            "website": website,
+            "token": token
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         
@@ -284,16 +293,60 @@ class APIClient {
         return try JSONDecoder().decode([PhotoGroup].self, from: data)
     }
     
-    func sendMessage(placeId: Int, message: String) async throws {
-        let url = URL(string: baseURL + "send_message.php")!
-        var request = URLRequest(url: url)
+
+
+
+    func fetchUserGalleryTree(userId: Int) async throws -> [UserGalleryCategory] {
+        let url = URL(string: baseURL + "get_user_gallery_tree.php?user_id=\(userId)")!
+        let (data, _) = try await URLSession.shared.data(from: url)
+        return try JSONDecoder().decode([UserGalleryCategory].self, from: data)
+    }
+
+    func fetchUserGalleries(userId: Int) async throws -> [UserGallery] {
+        let url = URL(string: baseURL + "get_user_galleries.php?user_id=\(userId)")!
+        let (data, _) = try await URLSession.shared.data(from: url)
+        return try JSONDecoder().decode([UserGallery].self, from: data)
+    }
+
+    func fetchUserPlaces(userId: Int) async throws -> [Place] {
+        let url = URL(string: baseURL + "get_user_places.php?user_id=\(userId)")!
+        let (data, _) = try await URLSession.shared.data(from: url)
+        return try JSONDecoder().decode([Place].self, from: data)
+    }
+
+    func fetchMessages() async throws -> [MessageItem] {
+        guard let token = authToken() else { return [] }
+        
+        var components = URLComponents(string: baseURL + "get_messages.php")!
+        components.queryItems = [URLQueryItem(name: "token", value: token)]
+        
+        let (data, _) = try await URLSession.shared.data(from: components.url!)
+        return try JSONDecoder().decode([MessageItem].self, from: data)
+    }
+    
+    func sendMessage(toUserId: Int, placeId: Int, message: String, photoUrl: String? = nil) async throws {
+        guard let token = authToken() else {
+            throw NSError(domain: "Message", code: 401, userInfo: [NSLocalizedDescriptionKey: "Token mancante"])
+        }
+        
+        var components = URLComponents(string: baseURL + "send_message.php")!
+        components.queryItems = [URLQueryItem(name: "token", value: token)]
+        
+        var request = URLRequest(url: components.url!)
         request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         
-        let body: [String: Any] = ["place_id": placeId, "message": message]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        var bodyString = "to_user_id=\(toUserId)&place_id=\(placeId)&message=\(message.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")&token=\(token)"
+        if let photo = photoUrl {
+            bodyString += "&photo_url=\(photo.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
+        }
+        request.httpBody = bodyString.data(using: .utf8)
         
-        let (_, _) = try await URLSession.shared.data(for: request)
+        let (data, _) = try await URLSession.shared.data(for: request)
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let error = json["error"] as? String {
+            throw NSError(domain: "Message", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+        }
     }
     
     func report(type: String, targetId: Int, reason: String, details: String = "") async throws {
