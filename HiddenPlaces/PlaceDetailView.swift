@@ -30,6 +30,7 @@ struct PlaceDetailView: View {
                             Button {
                                 selectedUserId = group.userId
                                 selectedNickname = group.nickname
+                                print("Apro profilo: userId=\(group.userId), nick=\(group.nickname)")
                                 showProfile = true
                             } label: {
                                 Text(group.nickname)
@@ -128,9 +129,7 @@ struct PlaceDetailView: View {
                 Task { await loadPhotos() }
             }
         }
-        .sheet(isPresented: $showMessage) {
-            MessageView(toUserId: 0, placeId: place.id, placeName: place.name)
-        }
+
         .sheet(isPresented: $showProfile) {
             NavigationStack {
                 UserPublicProfileView(userId: selectedUserId, nickname: selectedNickname)
@@ -229,6 +228,7 @@ struct PhotoPagerView: View {
                             Button {
                                 selectedUserId = group.userId
                                 selectedNickname = group.nickname
+                                print("Apro profilo: userId=\(group.userId), nick=\(group.nickname)")
                                 showProfile = true
                             } label: {
                                 Text(group.nickname)
@@ -405,9 +405,18 @@ struct MessageView: View {
     }
     
     func send() async {
+        guard toUserId > 0 else {
+            print("Errore: destinatario non valido (toUserId=\(toUserId))")
+            return
+        }
+        print("Invio a toUserId=\(toUserId)")
         isLoading = true
-        try? await APIClient.shared.sendMessage(toUserId: toUserId, placeId: placeId, message: message)
+        do {
+            try await APIClient.shared.sendMessage(toUserId: toUserId, placeId: placeId, message: message)
+            showSuccess = true
+        } catch {
+            print("Errore invio: \(error.localizedDescription)")
+        }
         isLoading = false
-        showSuccess = true
     }
 }

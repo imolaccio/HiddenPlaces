@@ -342,7 +342,15 @@ class APIClient {
         }
         request.httpBody = bodyString.data(using: .utf8)
         
-        let (data, _) = try await URLSession.shared.data(for: request)
+        print("Invio POST a: \(request.url?.absoluteString ?? "")")
+        print("Body: \(bodyString)")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let httpResponse = response as? HTTPURLResponse {
+            print("Status: \(httpResponse.statusCode)")
+        }
+        if let responseString = String(data: data, encoding: .utf8) {
+            print("Risposta: [\(responseString)]")
+        }
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let error = json["error"] as? String {
             throw NSError(domain: "Message", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
