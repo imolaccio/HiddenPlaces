@@ -15,6 +15,7 @@ struct UserMessagesView: View {
                 } else {
                     List(messages) { msg in
                         Button {
+                            print("Apro messaggio: \(msg.id)")
                             selectedMessage = msg
                         } label: {
                             HStack {
@@ -57,7 +58,9 @@ struct UserMessagesView: View {
     }
     
     func loadMessages() async {
+        // debug removed
         messages = (try? await APIClient.shared.fetchMessages()) ?? []
+        print("Messaggi ricevuti: \(messages.count)")
         isLoading = false
     }
 }
@@ -126,7 +129,7 @@ struct MessageDetailView: View {
     }
 }
 
-struct MessageItem: Identifiable, Codable {
+struct MessageItem: Identifiable, Codable, Hashable {
     let id: Int
     let message: String
     let isRead: Int
