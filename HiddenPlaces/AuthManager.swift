@@ -79,6 +79,11 @@ class AuthManager: ObservableObject {
         
         if let token {
             UserDefaults.standard.set(token, forKey: "authToken")
+            if let deviceToken = UserDefaults.standard.string(forKey: "deviceToken") {
+                Task {
+                    try? await APIClient.shared.registerDevice(token: deviceToken)
+                }
+            }
         }
         if let expiresAt {
             UserDefaults.standard.set(expiresAt, forKey: "tokenExpires")
