@@ -71,10 +71,6 @@ struct HomeView: View {
         let next = photos[index % photos.count]
         index += 1
         
-        // Precarica la prossima
-        let loader = AsyncImage(url: URL(string: next))
-        
-        // Quando è pronta, fai la transizione
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             withAnimation(.easeInOut(duration: 0.8)) {
                 opacity = 0
