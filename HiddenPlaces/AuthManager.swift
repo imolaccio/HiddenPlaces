@@ -66,7 +66,7 @@ class AuthManager: ObservableObject {
         }
     }
     
-    private func saveSession(userId: Int, nickname: String, provider: String, externalId: String, token: String? = nil, expiresAt: String? = nil) {
+    private func saveSession(userId: Int, nickname: String, provider: String, externalId: String, token: String? = nil, expiresAt: Int? = nil) {
         currentUserId = userId
         self.nickname = nickname
         authProvider = provider
@@ -91,11 +91,9 @@ class AuthManager: ObservableObject {
     }
     
     func isSessionValid() -> Bool {
-        guard let expires = UserDefaults.standard.string(forKey: "tokenExpires") else { return true }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        guard let date = formatter.date(from: expires) else { return false }
-        return date > Date()
+        let expires = UserDefaults.standard.integer(forKey: "tokenExpires")
+        if expires == 0 { return true }
+        return Date().timeIntervalSince1970 < Double(expires)
     }
     
     func updateNickname(_ newNick: String) {
@@ -114,6 +112,10 @@ class AuthManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: externalIdKey)
         UserDefaults.standard.removeObject(forKey: "authToken")
         UserDefaults.standard.removeObject(forKey: "tokenExpires")
+        
+        // Pulisce la cache di rete per evitare token vecchi in memoria
+        URLCache.shared.removeAllCachedResponses()
+        URLSession.shared.configuration.urlCache?.removeAllCachedResponses()
     }
 }
 

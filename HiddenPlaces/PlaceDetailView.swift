@@ -7,14 +7,11 @@ struct PlaceDetailView: View {
     @ObservedObject private var auth = AuthManager.shared
     @State private var showReport = false
     @State private var showAddPhoto = false
-    @State private var showMessage = false
     @State private var photoGroups: [PhotoGroup] = []
     @State private var selectedPhoto: PlacePhoto?
     @State private var photoToDelete: PlacePhoto?
     @State private var showDeleteConfirm = false
-    @State private var showProfile = false
-    @State private var selectedUserId: Int = 0
-    @State private var selectedNickname: String = ""
+    @State private var profileToShow: ProfileTarget?
     
     private var currentUserId: Int? {
         auth.currentUserId
@@ -28,10 +25,8 @@ struct PlaceDetailView: View {
                     ForEach(photoGroups) { group in
                         VStack(alignment: .leading, spacing: 8) {
                             Button {
-                                selectedUserId = group.userId
-                                selectedNickname = group.nickname
                                 print("Apro profilo: userId=\(group.userId), nick=\(group.nickname)")
-                                showProfile = true
+                                profileToShow = ProfileTarget(userId: group.userId, nickname: group.nickname)
                             } label: {
                                 Text(group.nickname)
                                     .font(.headline)
@@ -130,9 +125,9 @@ struct PlaceDetailView: View {
             }
         }
 
-        .sheet(isPresented: $showProfile) {
+        .sheet(item: $profileToShow) { target in
             NavigationStack {
-                UserPublicProfileView(userId: selectedUserId, nickname: selectedNickname)
+                UserPublicProfileView(userId: target.userId, nickname: target.nickname)
             }
         }
         .fullScreenCover(item: $selectedPhoto) { photo in
@@ -180,10 +175,8 @@ struct PhotoPagerView: View {
     let onDelete: (PlacePhoto) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var currentIndex = 0
-    @State private var showProfile = false
-    @State private var showMessage = false
-    @State private var selectedUserId: Int = 0
-    @State private var selectedNickname: String = ""
+    @State private var profileToShow: ProfileTarget?
+    @State private var messageToShow: MessageTarget?
     
     private var allPhotos: [PlacePhoto] {
         groups.flatMap { $0.photos }
@@ -226,10 +219,8 @@ struct PhotoPagerView: View {
                     HStack {
                         if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
                             Button {
-                                selectedUserId = group.userId
-                                selectedNickname = group.nickname
                                 print("Apro profilo: userId=\(group.userId), nick=\(group.nickname)")
-                                showProfile = true
+                                profileToShow = ProfileTarget(userId: group.userId, nickname: group.nickname)
                             } label: {
                                 Text(group.nickname)
                                     .foregroundStyle(.white)
@@ -241,7 +232,10 @@ struct PhotoPagerView: View {
                         Spacer()
                         
                         Button {
-                            showMessage = true
+                            if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
+                                print("Apro messaggio: userId=\(group.userId), nick=\(group.nickname)")
+                                messageToShow = MessageTarget(userId: group.userId, nickname: group.nickname)
+                            }
                         } label: {
                             Image(systemName: "message.circle.fill")
                                 .font(.largeTitle)
@@ -270,15 +264,27 @@ struct PhotoPagerView: View {
                 currentIndex = index
             }
         }
-        .sheet(isPresented: $showProfile) {
+        .sheet(item: $profileToShow) { target in
             NavigationStack {
-                UserPublicProfileView(userId: selectedUserId, nickname: selectedNickname)
+                UserPublicProfileView(userId: target.userId, nickname: target.nickname)
             }
         }
-        .sheet(isPresented: $showMessage) {
-            MessageView(toUserId: selectedUserId, placeId: 0, placeName: selectedNickname)
+        .sheet(item: $messageToShow) { target in
+            MessageView(toUserId: target.userId, placeId: 0, placeName: target.nickname)
         }
     }
+}
+
+struct ProfileTarget: Identifiable {
+    let id = UUID()
+    let userId: Int
+    let nickname: String
+}
+
+struct MessageTarget: Identifiable {
+    let id = UUID()
+    let userId: Int
+    let nickname: String
 }
 
 struct AddPhotoView: View {

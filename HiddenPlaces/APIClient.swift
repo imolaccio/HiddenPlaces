@@ -31,7 +31,7 @@ class APIClient {
         let userId: Int
         let nickname: String
         let token: String?
-        let expiresAt: String?
+        let expiresAt: Int?
     }
     
     func registerOrLogin(externalId: String, provider: String, nickname: String?) async throws -> LoginResult {
@@ -58,7 +58,7 @@ class APIClient {
             userId: userId,
             nickname: nick,
             token: json["token"] as? String,
-            expiresAt: json["expires_at"] as? String
+            expiresAt: json["expires_at"] as? Int
         )
     }
     
@@ -81,12 +81,12 @@ class APIClient {
     }
     
     private func handleResponse(_ data: Data, _ response: URLResponse) throws {
-        // Temporaneamente disattivato per debug
-        // if let http = response as? HTTPURLResponse, http.statusCode == 401 {
-        //     DispatchQueue.main.async {
-        //         AuthManager.shared.logout()
-        //     }
-        // }
+        if let http = response as? HTTPURLResponse, http.statusCode == 401 {
+            DispatchQueue.main.async {
+                AuthManager.shared.logout()
+            }
+            throw NSError(domain: "Auth", code: 401, userInfo: [NSLocalizedDescriptionKey: "Sessione scaduta. Effettua di nuovo il login."])
+        }
     }
     
     func registerDevice(token: String) async throws {
@@ -125,7 +125,7 @@ class APIClient {
     }
     
     func fetchPhotos() async throws -> [PhotoItem] {
-        let url = URL(string: baseURL + "photos.php")!
+        let url = URL(string: baseURL + "place_photos.php")!
         let request = authorizedRequest(url: url)
         let (data, response) = try await URLSession.shared.data(for: request)
         try handleResponse(data, response)
@@ -174,7 +174,8 @@ class APIClient {
         let bodyString = "place_id=\(placeId)&photo_base64=\(encodedBase64)&extension=\(fileExtension)&token=\(token)"
         request.httpBody = bodyString.data(using: .utf8)
         
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
         
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let error = json["error"] as? String {
@@ -222,7 +223,8 @@ class APIClient {
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let error = json["error"] as? String {
             throw NSError(domain: "Profile", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
@@ -237,7 +239,8 @@ class APIClient {
         let body: [String: String] = ["nickname": nickname]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let error = json["error"] as? String {
             throw NSError(domain: "Nickname", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
@@ -256,6 +259,7 @@ class APIClient {
         request.httpMethod = "POST"
         
         let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
         
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             let text = String(data: data, encoding: .utf8) ?? "Errore"
@@ -278,6 +282,7 @@ class APIClient {
         request.httpMethod = "POST"
         
         let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
         
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             let text = String(data: data, encoding: .utf8) ?? "Errore"
@@ -320,7 +325,9 @@ class APIClient {
         var components = URLComponents(string: baseURL + "get_messages.php")!
         components.queryItems = [URLQueryItem(name: "token", value: token)]
         
-        let (data, _) = try await URLSession.shared.data(from: components.url!)
+        let (data, response) = try await URLSession.shared.data(from: components.url!)
+        try handleResponse(data, response)
+        
         return try JSONDecoder().decode([MessageItem].self, from: data)
     }
     
@@ -336,15 +343,21 @@ class APIClient {
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         
-        var bodyString = "to_user_id=\(toUserId)&place_id=\(placeId)&message=\(message.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")&token=\(token)"
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        let encodedMessage = message.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        let encodedToken = token.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        
+        var bodyString = "to_user_id=\(toUserId)&place_id=\(placeId)&message=\(encodedMessage)&token=\(encodedToken)"
         if let photo = photoUrl {
-            bodyString += "&photo_url=\(photo.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
+            bodyString += "&photo_url=\(photo.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")"
         }
         request.httpBody = bodyString.data(using: .utf8)
         
         print("Invio POST a: \(request.url?.absoluteString ?? "")")
         print("Body: \(bodyString)")
         let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
+        
         if let httpResponse = response as? HTTPURLResponse {
             print("Status: \(httpResponse.statusCode)")
         }
