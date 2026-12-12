@@ -11,9 +11,7 @@ struct SettingsView: View {
     @State private var backgroundStyle: HomeBackgroundStyle = .animation
     
     var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        return "\(version) (\(build))"
+        return "1.0.90"
     }
     
     var body: some View {
