@@ -291,7 +291,7 @@ class APIClient {
     }
     
     func fetchPlacePhotos(placeId: Int) async throws -> [PhotoGroup] {
-        let url = URL(string: baseURL + "place_photos.php?place_id=\(placeId)")!
+        let url = URL(string: baseURL + "place_photos.php?place_id=\(placeId)&group=1")!
         let request = authorizedRequest(url: url)
         let (data, response) = try await URLSession.shared.data(for: request)
         try handleResponse(data, response)

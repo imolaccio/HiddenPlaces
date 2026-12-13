@@ -1,113 +1,231 @@
 import SwiftUI
 
 struct UserMessagesView: View {
-    @State private var messages: [MessageItem] = []
+    @State private var conversations: [Conversation] = []
     @State private var isLoading = true
-    @State private var selectedMessage: MessageItem?
+    @State private var selectedConversation: Conversation?
+    @State private var showDeleteConfirm = false
+    @State private var conversationToDelete: Conversation?
     
     var body: some View {
         NavigationStack {
             Group {
                 if isLoading {
                     ProgressView()
-                } else if messages.isEmpty {
+                } else if conversations.isEmpty {
                     ContentUnavailableView("Nessun messaggio", systemImage: "envelope")
                 } else {
-                    List(messages) { msg in
-                        Button {
-                            print("Apro messaggio: \(msg.id)")
-                            selectedMessage = msg
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text(msg.fromNickname)
-                                            .font(.headline)
-                                        Spacer()
-                                        if msg.isRead == 0 {
-                                            Circle().fill(.blue).frame(width: 8, height: 8)
+                    List(conversations) { conv in
+                        HStack {
+                            Button {
+                                Task {
+                                    await markAsRead(conv)
+                                    selectedConversation = conv
+                                }
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack {
+                                            Text(conv.otherNickname)
+                                                .font(.headline)
+                                            Spacer()
+                                            if conv.hasUnread {
+                                                Circle().fill(.blue).frame(width: 8, height: 8)
+                                            }
                                         }
+                                        Text(conv.lastMessage)
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
                                     }
-                                    Text(msg.message)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2)
                                 }
-                                if let photoUrl = msg.photoUrl, let url = URL(string: photoUrl) {
-                                    AsyncImage(url: url) { image in
-                                        image.resizable().aspectRatio(contentMode: .fill)
-                                    } placeholder: {
-                                        Color.gray.opacity(0.3)
-                                    }
-                                    .frame(width: 50, height: 50)
-                                    .cornerRadius(6)
-                                }
+                                .padding(.vertical, 4)
                             }
-                            .padding(.vertical, 4)
+                            .buttonStyle(.plain)
+                            
+                            Button {
+                                conversationToDelete = conv
+                                showDeleteConfirm = true
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(.red)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
             .navigationTitle("Messaggi")
-            .task { await loadMessages() }
-            .sheet(item: $selectedMessage) { msg in
-                MessageDetailView(message: msg)
+            .task { await loadConversations() }
+            .sheet(item: $selectedConversation) { conv in
+                ChatView(conversation: conv)
+            }
+            .alert("Cancella chat", isPresented: $showDeleteConfirm) {
+                Button("Annulla", role: .cancel) {}
+                Button("Cancella", role: .destructive) {
+                    if let conv = conversationToDelete {
+                        deleteConversation(conv)
+                    }
+                }
+            } message: {
+                Text("Una volta cancellata dall'app non sarà più recuperabile, nemmeno dal server.")
             }
         }
     }
     
-    func loadMessages() async {
-        // debug removed
-        messages = (try? await APIClient.shared.fetchMessages()) ?? []
-        print("Messaggi ricevuti: \(messages.count)")
+    func loadConversations() async {
+        let serverMessages = (try? await APIClient.shared.fetchMessages()) ?? []
+        let localMessages = loadLocalMessages()
+        
+        // Unisci: server + locali non più sul server
+        var all = serverMessages
+        let serverIds = Set(serverMessages.map { $0.id })
+        for local in localMessages where !serverIds.contains(local.id) {
+            all.append(local)
+        }
+        
+        saveLocalMessages(all)
+        conversations = groupIntoConversations(all, serverIds: serverIds)
         isLoading = false
+    }
+    
+    func groupIntoConversations(_ messages: [MessageItem], serverIds: Set<Int>) -> [Conversation] {
+        let grouped = Dictionary(grouping: messages) { $0.fromUserId }
+        return grouped.map { (userId, msgs) in
+            let sorted = msgs.sorted { $0.id > $1.id }
+            return Conversation(
+                id: userId,
+                otherUserId: userId,
+                otherNickname: sorted.first?.fromNickname ?? "Utente",
+                lastMessage: sorted.first?.message ?? "",
+                hasUnread: sorted.contains { $0.isRead == 0 && serverIds.contains($0.id) },
+                messages: sorted,
+                serverIds: serverIds
+            )
+        }.sorted { $0.messages.first?.id ?? 0 > $1.messages.first?.id ?? 0 }
+    }
+    
+    func markAsRead(_ conv: Conversation) async {
+        // Segna localmente come letti
+        var updated = conversations
+        if let idx = updated.firstIndex(where: { $0.id == conv.id }) {
+            updated[idx] = Conversation(
+                id: conv.id,
+                otherUserId: conv.otherUserId,
+                otherNickname: conv.otherNickname,
+                lastMessage: conv.lastMessage,
+                hasUnread: false,
+                messages: conv.messages,
+                serverIds: conv.serverIds
+            )
+            conversations = updated
+        }
+        // Opzionale: chiamata server per marcare come letti
+        // try? await APIClient.shared.markMessagesAsRead(fromUserId: conv.otherUserId)
+    }
+    
+    func deleteConversation(_ conv: Conversation) {
+        conversations.removeAll { $0.id == conv.id }
+        var local = loadLocalMessages()
+        local.removeAll { $0.fromUserId == conv.otherUserId }
+        saveLocalMessages(local)
+    }
+    
+    func loadLocalMessages() -> [MessageItem] {
+        guard let data = UserDefaults.standard.data(forKey: "local_messages"),
+              let msgs = try? JSONDecoder().decode([MessageItem].self, from: data) else { return [] }
+        return msgs
+    }
+    
+    func saveLocalMessages(_ msgs: [MessageItem]) {
+        if let data = try? JSONEncoder().encode(msgs) {
+            UserDefaults.standard.set(data, forKey: "local_messages")
+        }
     }
 }
 
-struct MessageDetailView: View {
-    let message: MessageItem
+struct Conversation: Identifiable {
+    let id: Int
+    let otherUserId: Int
+    let otherNickname: String
+    let lastMessage: String
+    let hasUnread: Bool
+    let messages: [MessageItem]
+    let serverIds: Set<Int>
+}
+
+struct ChatView: View {
+    let conversation: Conversation
     @State private var reply = ""
     @State private var isSending = false
     @Environment(\.dismiss) private var dismiss
+    private let currentUserId = UserDefaults.standard.integer(forKey: "currentUserId")
     
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                if let photoUrl = message.photoUrl, let url = URL(string: photoUrl) {
-                    Button {
-                        // Apre la foto a schermo intero
-                    } label: {
-                        AsyncImage(url: url) { image in
-                            image.resizable().aspectRatio(contentMode: .fit)
-                        } placeholder: {
-                            ProgressView()
+            VStack {
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(conversation.messages.reversed()) { msg in
+                            let onServer = conversation.serverIds.contains(msg.id)
+                            let opacity = onServer ? 1.0 : 0.5
+                            HStack {
+                                if msg.fromUserId != currentUserId {
+                                    Spacer()
+                                    VStack(alignment: .trailing) {
+                                        Text(msg.message)
+                                            .padding(10)
+                                            .background(Color.blue.opacity(onServer ? 0.2 : 0.1))
+                                            .cornerRadius(12)
+                                            .opacity(opacity)
+                                        if let photoUrl = msg.photoUrl, let url = URL(string: photoUrl) {
+                                            AsyncImage(url: url) { image in
+                                                image.resizable().aspectRatio(contentMode: .fit)
+                                            } placeholder: {
+                                                Color.gray
+                                            }
+                                            .frame(maxWidth: 150, maxHeight: 150)
+                                            .cornerRadius(8)
+                                            .opacity(opacity)
+                                        }
+                                    }
+                                } else {
+                                    VStack(alignment: .leading) {
+                                        Text(msg.message)
+                                            .padding(10)
+                                            .background(Color.gray.opacity(onServer ? 0.2 : 0.1))
+                                            .cornerRadius(12)
+                                            .opacity(opacity)
+                                        if let photoUrl = msg.photoUrl, let url = URL(string: photoUrl) {
+                                            AsyncImage(url: url) { image in
+                                                image.resizable().aspectRatio(contentMode: .fit)
+                                            } placeholder: {
+                                                Color.gray
+                                            }
+                                            .frame(maxWidth: 150, maxHeight: 150)
+                                            .cornerRadius(8)
+                                            .opacity(opacity)
+                                        }
+                                    }
+                                    Spacer()
+                                }
+                            }
+                            .padding(.horizontal)
                         }
-                        .frame(maxHeight: 200)
-                        .cornerRadius(8)
                     }
                 }
                 
-                Text(message.message)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-                    .background(.ultraThinMaterial)
-                    .cornerRadius(8)
-                
-                TextField("Rispondi...", text: $reply, axis: .vertical)
-                    .lineLimit(3...6)
-                    .textFieldStyle(.roundedBorder)
-                
-                Button("Invia risposta") {
-                    Task { await sendReply() }
+                HStack {
+                    TextField("Scrivi...", text: $reply)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Invia") {
+                        Task { await sendReply() }
+                    }
+                    .disabled(reply.isEmpty || isSending)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(reply.isEmpty || isSending)
-                
-                Spacer()
+                .padding()
             }
-            .padding()
-            .navigationTitle("Da \(message.fromNickname)")
+            .navigationTitle(conversation.otherNickname)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -120,11 +238,12 @@ struct MessageDetailView: View {
     func sendReply() async {
         isSending = true
         try? await APIClient.shared.sendMessage(
-            toUserId: message.fromUserId,
-            placeId: message.placeId ?? 0,
+            toUserId: conversation.otherUserId,
+            placeId: 0,
             message: reply
         )
         isSending = false
+        reply = ""
         dismiss()
     }
 }

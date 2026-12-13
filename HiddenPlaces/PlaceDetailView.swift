@@ -234,7 +234,7 @@ struct PhotoPagerView: View {
                         Button {
                             if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
                                 print("Apro messaggio: userId=\(group.userId), nick=\(group.nickname)")
-                                messageToShow = MessageTarget(userId: group.userId, nickname: group.nickname)
+                                messageToShow = MessageTarget(userId: group.userId, nickname: group.nickname, photoUrl: photo.url)
                             }
                         } label: {
                             Image(systemName: "message.circle.fill")
@@ -270,7 +270,7 @@ struct PhotoPagerView: View {
             }
         }
         .sheet(item: $messageToShow) { target in
-            MessageView(toUserId: target.userId, placeId: 0, placeName: target.nickname)
+            MessageView(toUserId: target.userId, placeId: 0, placeName: target.nickname, photoUrl: target.photoUrl)
         }
     }
 }
@@ -285,6 +285,7 @@ struct MessageTarget: Identifiable {
     let id = UUID()
     let userId: Int
     let nickname: String
+    let photoUrl: String?
 }
 
 struct AddPhotoView: View {
@@ -372,6 +373,7 @@ struct MessageView: View {
     let toUserId: Int
     let placeId: Int
     let placeName: String
+    var photoUrl: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var message = ""
     @State private var isLoading = false
@@ -381,9 +383,27 @@ struct MessageView: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("Messaggio da te a \(placeName)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if let photoUrl, let url = URL(string: photoUrl) {
+                        HStack {
+                            AsyncImage(url: url) { phase in
+                                if case .success(let image) = phase {
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                } else {
+                                    Color.gray
+                                }
+                            }
+                            .frame(width: 60, height: 60)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            
+                            Text("Messaggio relativo a questa foto")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("Messaggio da te a \(placeName)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 
                 Section {
@@ -391,7 +411,7 @@ struct MessageView: View {
                         .lineLimit(4...8)
                 }
             }
-            .navigationTitle("Messaggio")
+            .navigationTitle(photoUrl != nil ? "Messaggio sulla foto" : "Messaggio")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -418,7 +438,7 @@ struct MessageView: View {
         print("Invio a toUserId=\(toUserId)")
         isLoading = true
         do {
-            try await APIClient.shared.sendMessage(toUserId: toUserId, placeId: placeId, message: message)
+            try await APIClient.shared.sendMessage(toUserId: toUserId, placeId: placeId, message: message, photoUrl: photoUrl)
             showSuccess = true
         } catch {
             print("Errore invio: \(error.localizedDescription)")
