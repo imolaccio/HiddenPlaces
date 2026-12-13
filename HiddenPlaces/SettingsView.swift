@@ -11,7 +11,7 @@ struct SettingsView: View {
     @State private var backgroundStyle: HomeBackgroundStyle = .animation
     
     var appVersion: String {
-        return "1.0.99"
+        return "1.0.172"
     }
     
     var body: some View {

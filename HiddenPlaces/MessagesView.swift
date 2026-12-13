@@ -90,15 +90,25 @@ struct UserMessagesView: View {
     }
     
     func groupIntoConversations(_ messages: [MessageItem], serverIds: Set<Int>) -> [Conversation] {
-        let grouped = Dictionary(grouping: messages) { $0.fromUserId }
-        return grouped.map { (userId, msgs) in
+        let currentId = UserDefaults.standard.integer(forKey: "currentUserId")
+        var byOther: [Int: [MessageItem]] = [:]
+        
+        for msg in messages {
+            let otherId = (msg.fromUserId == currentId) ? (msg.toUserId ?? msg.fromUserId) : msg.fromUserId
+            byOther[otherId, default: []].append(msg)
+        }
+        
+        return byOther.map { (otherId, msgs) in
             let sorted = msgs.sorted { $0.id > $1.id }
+            let otherNick = sorted.first(where: { $0.fromUserId != currentId })?.fromNickname
+                ?? sorted.first?.fromNickname
+                ?? "Utente"
             return Conversation(
-                id: userId,
-                otherUserId: userId,
-                otherNickname: sorted.first?.fromNickname ?? "Utente",
+                id: otherId,
+                otherUserId: otherId,
+                otherNickname: otherNick,
                 lastMessage: sorted.first?.message ?? "",
-                hasUnread: sorted.contains { $0.isRead == 0 && serverIds.contains($0.id) },
+                hasUnread: sorted.contains { $0.isRead == 0 && $0.fromUserId != currentId && serverIds.contains($0.id) },
                 messages: sorted,
                 serverIds: serverIds
             )
@@ -254,6 +264,7 @@ struct MessageItem: Identifiable, Codable, Hashable {
     let isRead: Int
     let fromNickname: String
     let fromUserId: Int
+    let toUserId: Int?
     let placeId: Int?
     let photoUrl: String?
     
@@ -262,6 +273,7 @@ struct MessageItem: Identifiable, Codable, Hashable {
         case isRead = "is_read"
         case fromNickname = "from_nickname"
         case fromUserId = "from_user_id"
+        case toUserId = "to_user_id"
         case placeId = "place_id"
         case photoUrl = "photo_url"
     }
