@@ -11,7 +11,7 @@ struct SettingsView: View {
     @State private var backgroundStyle: HomeBackgroundStyle = .animation
     
     var appVersion: String {
-        return "1.0.172"
+        return "1.0.181"
     }
     
     var body: some View {
@@ -99,6 +99,21 @@ struct SettingsView: View {
                         Spacer()
                         Text(appVersion)
                             .foregroundStyle(.secondary)
+                    }
+                }
+                
+                // Menu nascosto solo per admin e moderatori
+                if auth.userRole == "admin" || auth.userRole == "moderator" {
+                    Section("Amministrazione") {
+                        NavigationLink("Foto da moderare") {
+                            AdminPhotosView()
+                        }
+                        NavigationLink("Segnalazioni") {
+                            AdminReportsView()
+                        }
+                        NavigationLink("Richieste categorie") {
+                            AdminCategoriesView()
+                        }
                     }
                 }
                 

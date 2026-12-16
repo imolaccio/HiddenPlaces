@@ -32,6 +32,7 @@ class APIClient {
         let nickname: String
         let token: String?
         let expiresAt: Int?
+        let role: String?
     }
     
     func registerOrLogin(externalId: String, provider: String, nickname: String?) async throws -> LoginResult {
@@ -58,7 +59,8 @@ class APIClient {
             userId: userId,
             nickname: nick,
             token: json["token"] as? String,
-            expiresAt: json["expires_at"] as? Int
+            expiresAt: json["expires_at"] as? Int,
+            role: json["role"] as? String
         )
     }
     
@@ -389,4 +391,29 @@ class APIClient {
             throw NSError(domain: "Report", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
         }
     }
+
+    func fetchPendingPhotos(page: Int = 0, limit: Int = 20) async throws -> [PendingPhoto] {
+        var components = URLComponents(string: baseURL + "admin_pending_photos.php")!
+        components.queryItems = [
+            URLQueryItem(name: "page", value: "\(page)"),
+            URLQueryItem(name: "limit", value: "\(limit)")
+        ]
+        let request = authorizedRequest(url: components.url!)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
+        return try JSONDecoder().decode([PendingPhoto].self, from: data)
+    }
+    
+    func moderatePhoto(id: Int, action: String) async throws {
+        var components = URLComponents(string: baseURL + "moderate.php")!
+        components.queryItems = [URLQueryItem(name: "token", value: authToken() ?? "")]
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let body = "photo_id=\(id)&action=\(action)"
+        request.httpBody = body.data(using: .utf8)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
+    }
+
 }

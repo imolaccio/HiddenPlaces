@@ -116,7 +116,6 @@ struct UserMessagesView: View {
     }
     
     func markAsRead(_ conv: Conversation) async {
-        // Segna localmente come letti
         var updated = conversations
         if let idx = updated.firstIndex(where: { $0.id == conv.id }) {
             updated[idx] = Conversation(
@@ -130,15 +129,30 @@ struct UserMessagesView: View {
             )
             conversations = updated
         }
-        // Opzionale: chiamata server per marcare come letti
-        // try? await APIClient.shared.markMessagesAsRead(fromUserId: conv.otherUserId)
+        // Chiama il server
+        guard let token = UserDefaults.standard.string(forKey: "authToken") else { return }
+        var request = URLRequest(url: URL(string: "https://www.imolaccio.it/sourcedrop/api/mark_as_read.php?token=\(token)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = "other_user_id=\(conv.otherUserId)".data(using: .utf8)
+        _ = try? await URLSession.shared.data(for: request)
     }
     
     func deleteConversation(_ conv: Conversation) {
         conversations.removeAll { $0.id == conv.id }
         var local = loadLocalMessages()
-        local.removeAll { $0.fromUserId == conv.otherUserId }
+        local.removeAll { $0.fromUserId == conv.otherUserId || ($0.toUserId ?? 0) == conv.otherUserId }
         saveLocalMessages(local)
+        
+        // Cancella anche sul server
+        guard let token = UserDefaults.standard.string(forKey: "authToken") else { return }
+        var request = URLRequest(url: URL(string: "https://www.imolaccio.it/sourcedrop/api/delete_conversation.php?token=\(token)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = "other_user_id=\(conv.otherUserId)".data(using: .utf8)
+        Task {
+            _ = try? await URLSession.shared.data(for: request)
+        }
     }
     
     func loadLocalMessages() -> [MessageItem] {

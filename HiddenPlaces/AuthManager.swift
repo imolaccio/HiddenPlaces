@@ -9,17 +9,20 @@ class AuthManager: ObservableObject {
     @Published var currentUserId: Int?
     @Published var nickname: String?
     @Published var authProvider: String? // "apple" o "google"
+    @Published var userRole: String? // "admin", "moderator", "user"
     
     private let userIdKey = "currentUserId"
     private let nicknameKey = "nickname"
     private let providerKey = "authProvider"
     private let externalIdKey = "externalUserId" // identificativo opaco Apple/Google
+    private let roleKey = "userRole"
     
     init() {
         if let id = UserDefaults.standard.object(forKey: userIdKey) as? Int {
             currentUserId = id
             nickname = UserDefaults.standard.string(forKey: nicknameKey)
             authProvider = UserDefaults.standard.string(forKey: providerKey)
+            userRole = UserDefaults.standard.string(forKey: roleKey)
             isLoggedIn = true
         }
     }
@@ -58,7 +61,8 @@ class AuthManager: ObservableObject {
                     provider: provider,
                     externalId: externalId,
                     token: result.token,
-                    expiresAt: result.expiresAt
+                    expiresAt: result.expiresAt,
+                    role: result.role
                 )
             }
         } catch {
@@ -66,16 +70,18 @@ class AuthManager: ObservableObject {
         }
     }
     
-    private func saveSession(userId: Int, nickname: String, provider: String, externalId: String, token: String? = nil, expiresAt: Int? = nil) {
+    private func saveSession(userId: Int, nickname: String, provider: String, externalId: String, token: String? = nil, expiresAt: Int? = nil, role: String? = nil) {
         currentUserId = userId
         self.nickname = nickname
         authProvider = provider
+        userRole = role ?? "user"
         isLoggedIn = true
         
         UserDefaults.standard.set(userId, forKey: userIdKey)
         UserDefaults.standard.set(nickname, forKey: nicknameKey)
         UserDefaults.standard.set(provider, forKey: providerKey)
         UserDefaults.standard.set(externalId, forKey: externalIdKey)
+        UserDefaults.standard.set(userRole, forKey: roleKey)
         
         if let token {
             UserDefaults.standard.set(token, forKey: "authToken")
