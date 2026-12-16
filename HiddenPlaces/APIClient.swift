@@ -4,6 +4,20 @@ class APIClient {
     static let shared = APIClient()
     private let baseURL = "https://www.imolaccio.it/sourcedrop/api/"
     
+
+    private func detailedErrorAllowed() -> Bool {
+        let role = UserDefaults.standard.string(forKey: "userRole") ?? "user"
+        return role == "admin" || role == "moderator"
+    }
+    
+    private func friendlyError(_ serverMessage: String, status: Int) -> NSError {
+        if detailedErrorAllowed() {
+            return NSError(domain: "API", code: status, userInfo: [NSLocalizedDescriptionKey: serverMessage])
+        } else {
+            return NSError(domain: "API", code: status, userInfo: [NSLocalizedDescriptionKey: "Operazione non riuscita. Riprova più tardi."])
+        }
+    }
+
     private func authToken() -> String? {
         UserDefaults.standard.string(forKey: "authToken")
     }
@@ -177,17 +191,30 @@ class APIClient {
         request.httpBody = bodyString.data(using: .utf8)
         
         let (data, response) = try await URLSession.shared.data(for: request)
+        
+        // Mostra sempre l'errore del server se presente
+        if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+            let serverMsg: String
+            if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let error = json["error"] as? String {
+                serverMsg = error
+            } else {
+                serverMsg = String(data: data, encoding: .utf8) ?? "Errore sconosciuto"
+            }
+            throw friendlyError(serverMsg, status: http.statusCode)
+        }
+        
         try handleResponse(data, response)
         
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let error = json["error"] as? String {
-                throw NSError(domain: "Upload", code: 2, userInfo: [NSLocalizedDescriptionKey: error])
+                throw friendlyError(error, status: 2)
             }
-            if let url = json["url"] as? String {
-                return url
+            if let success = json["success"] as? Bool, success {
+                return json["filename"] as? String ?? "ok"
             }
         }
-        throw NSError(domain: "Upload", code: 3, userInfo: [NSLocalizedDescriptionKey: "Errore upload"])
+        throw friendlyError("Errore upload", status: 3)
     }
     
     func requestCategory(name: String, reason: String) async throws {
@@ -229,7 +256,7 @@ class APIClient {
         try handleResponse(data, response)
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let error = json["error"] as? String {
-            throw NSError(domain: "Profile", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+            throw friendlyError(error, status: 1)
         }
     }
     
@@ -245,7 +272,7 @@ class APIClient {
         try handleResponse(data, response)
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let error = json["error"] as? String {
-            throw NSError(domain: "Nickname", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+            throw friendlyError(error, status: 1)
         }
     }
     
@@ -265,7 +292,7 @@ class APIClient {
         
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             let text = String(data: data, encoding: .utf8) ?? "Errore"
-            throw NSError(domain: "DeleteAccount", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: text])
+            throw friendlyError(text, status: http.statusCode)
         }
     }
     
@@ -288,7 +315,7 @@ class APIClient {
         
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             let text = String(data: data, encoding: .utf8) ?? "Errore"
-            throw NSError(domain: "DeletePhoto", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: text])
+            throw friendlyError(text, status: http.statusCode)
         }
     }
     
@@ -368,7 +395,7 @@ class APIClient {
         }
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let error = json["error"] as? String {
-            throw NSError(domain: "Message", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+            throw friendlyError(error, status: 1)
         }
     }
     
@@ -388,7 +415,7 @@ class APIClient {
         
         let (data, _) = try await URLSession.shared.data(for: request)
         if let text = String(data: data, encoding: .utf8), text.contains("error") {
-            throw NSError(domain: "Report", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
+            throw friendlyError(text, status: 1)
         }
     }
 
