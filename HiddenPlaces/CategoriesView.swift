@@ -27,7 +27,10 @@ struct CategoriesView: View {
                                     .background(colorForCategory(category.id).opacity(0.15))
                                     .clipShape(Circle())
                                 
-                                Text(category.name)
+                                VStack(alignment: .leading) {
+                                    Text(category.name)
+                                    StarRatingView(targetType: "category", targetId: category.id)
+                                }
                             }
                         }
                     }
@@ -97,46 +100,51 @@ struct PlacesListView: View {
             } else if places.isEmpty {
                 ContentUnavailableView("Nessun luogo", systemImage: "mappin.slash", description: Text("Nessun luogo in questa categoria"))
             } else {
-                List(places) { place in
-                    NavigationLink {
-                        PlaceDetailView(place: place)
-                    } label: {
-                        HStack(spacing: 12) {
-                            if let url = place.thumbnailUrl, let imageURL = URL(string: url) {
-                                AsyncImage(url: imageURL) { phase in
-                                    switch phase {
-                                    case .success(let image):
-                                        image
-                                            .resizable()
-                                            .aspectRatio(contentMode: .fill)
-                                    default:
-                                        Color.gray.opacity(0.3)
+                VStack {
+                    InteractiveStarRating(targetType: "category", targetId: category.id)
+                        .padding()
+                    
+                    List(places) { place in
+                        NavigationLink {
+                            PlaceDetailView(place: place)
+                        } label: {
+                            HStack(spacing: 12) {
+                                if let url = place.thumbnailUrl, let imageURL = URL(string: url) {
+                                    AsyncImage(url: imageURL) { phase in
+                                        switch phase {
+                                        case .success(let image):
+                                            image
+                                                .resizable()
+                                                .aspectRatio(contentMode: .fill)
+                                        default:
+                                            Color.gray.opacity(0.3)
+                                        }
                                     }
-                                }
-                                .frame(width: 70, height: 70)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            } else {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(Color.gray.opacity(0.3))
                                     .frame(width: 70, height: 70)
-                                    .overlay {
-                                        Image(systemName: "photo")
-                                            .foregroundStyle(.gray)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                } else {
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(Color.gray.opacity(0.3))
+                                        .frame(width: 70, height: 70)
+                                        .overlay {
+                                            Image(systemName: "photo")
+                                                .foregroundStyle(.gray)
+                                        }
+                                }
+                                
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(place.name)
+                                        .font(.headline)
+                                    if let desc = place.description {
+                                        Text(desc)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
                                     }
-                            }
-                            
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(place.name)
-                                    .font(.headline)
-                                if let desc = place.description {
-                                    Text(desc)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2)
                                 }
                             }
+                            .padding(.vertical, 4)
                         }
-                        .padding(.vertical, 4)
                     }
                 }
             }

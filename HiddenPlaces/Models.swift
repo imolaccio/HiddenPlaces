@@ -170,3 +170,29 @@ struct UserGalleryPlace: Identifiable, Codable {
         case photoCount = "photo_count"
     }
 }
+
+struct Comment: Identifiable, Codable {
+    let id: Int
+    let text: String
+    let createdAt: String?
+    let userId: Int
+    let nickname: String?
+    
+    enum CodingKeys: String, CodingKey {
+        case id, text
+        case createdAt = "created_at"
+        case userId = "user_id"
+        case nickname
+    }
+}
+
+struct RatingInfo: Codable {
+    let average: Double
+    let count: Int
+    let userStars: Int?
+    
+    enum CodingKeys: String, CodingKey {
+        case average, count
+        case userStars = "user_stars"
+    }
+}

@@ -7,6 +7,7 @@ struct PlaceDetailView: View {
     @ObservedObject private var auth = AuthManager.shared
     @State private var showReport = false
     @State private var showAddPhoto = false
+    @State private var showComments = false
     @State private var photoGroups: [PhotoGroup] = []
     @State private var selectedPhoto: PlacePhoto?
     @State private var photoToDelete: PlacePhoto?
@@ -82,9 +83,18 @@ struct PlaceDetailView: View {
                     .font(.title)
                     .bold()
                 
+                InteractiveStarRating(targetType: "place", targetId: place.id)
+                
                 if let description = place.description {
                     Text(description)
                 }
+                
+                Button {
+                    showComments = true
+                } label: {
+                    Label("Commenti", systemImage: "bubble.left.and.bubble.right")
+                }
+                .buttonStyle(.bordered)
                 
                 if let history = place.history {
                     Text(history)
@@ -122,6 +132,19 @@ struct PlaceDetailView: View {
         .sheet(isPresented: $showAddPhoto) {
             AddPhotoView(placeId: place.id) {
                 Task { await loadPhotos() }
+            }
+        }
+        .sheet(isPresented: $showComments) {
+            NavigationStack {
+                CommentsSection(targetType: "place", targetId: place.id)
+                    .padding()
+                    .navigationTitle("Commenti")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Chiudi") { showComments = false }
+                        }
+                    }
             }
         }
 
@@ -177,6 +200,8 @@ struct PhotoPagerView: View {
     @State private var currentIndex = 0
     @State private var profileToShow: ProfileTarget?
     @State private var messageToShow: MessageTarget?
+    @State private var showOverlays = true
+    @State private var showComments = false
     
     private var allPhotos: [PlacePhoto] {
         groups.flatMap { $0.photos }
@@ -189,74 +214,108 @@ struct PhotoPagerView: View {
             TabView(selection: $currentIndex) {
                 ForEach(allPhotos.indices, id: \.self) { index in
                     AsyncImage(url: URL(string: allPhotos[index].url)) { phase in
-                        if case .success(let image) = phase {
-                            image.resizable().aspectRatio(contentMode: .fit)
-                        } else {
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        showOverlays.toggle()
+                                    }
+                                }
+                        case .failure:
+                            Image(systemName: "photo")
+                                .foregroundStyle(.white)
+                        default:
                             ProgressView()
                         }
                     }
                     .tag(index)
+                    .id(allPhotos[index].id)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .always))
+            .tabViewStyle(.page(indexDisplayMode: showOverlays ? .always : .never))
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
             
-            VStack {
-                HStack {
-                    Spacer()
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.white)
-                            .padding()
-                    }
-                }
-                Spacer()
-                
-                if currentIndex < allPhotos.count {
-                    let photo = allPhotos[currentIndex]
+            if showOverlays {
+                VStack {
                     HStack {
-                        if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
-                            Button {
-                                print("Apro profilo: userId=\(group.userId), nick=\(group.nickname)")
-                                profileToShow = ProfileTarget(userId: group.userId, nickname: group.nickname)
-                            } label: {
-                                Text(group.nickname)
-                                    .foregroundStyle(.white)
-                                    .padding()
-                                    .background(.ultraThinMaterial)
-                                    .cornerRadius(8)
-                            }
-                        }
                         Spacer()
-                        
                         Button {
-                            if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
-                                print("Apro messaggio: userId=\(group.userId), nick=\(group.nickname)")
-                                messageToShow = MessageTarget(userId: group.userId, nickname: group.nickname, photoUrl: photo.url)
-                            }
+                            dismiss()
                         } label: {
-                            Image(systemName: "message.circle.fill")
+                            Image(systemName: "xmark.circle.fill")
                                 .font(.largeTitle)
                                 .foregroundStyle(.white)
                                 .padding()
                         }
-                        
-                        if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }),
-                           group.userId == currentUserId {
-                            Button {
-                                onDelete(photo)
-                                dismiss()
-                            } label: {
-                                Image(systemName: "trash.circle.fill")
-                                    .font(.largeTitle)
-                                    .foregroundStyle(.red)
-                                    .padding()
+                    }
+                    Spacer()
+                    
+                    if currentIndex < allPhotos.count {
+                        let photo = allPhotos[currentIndex]
+                        VStack(spacing: 12) {
+                            HStack {
+                                if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
+                                    Button {
+                                        profileToShow = ProfileTarget(userId: group.userId, nickname: group.nickname)
+                                    } label: {
+                                        Text(group.nickname)
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .background(.ultraThinMaterial)
+                                            .cornerRadius(8)
+                                    }
+                                }
+                                Spacer()
+                                
+                                Button {
+                                    showComments = true
+                                } label: {
+                                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                                        .font(.title)
+                                        .foregroundStyle(.white)
+                                        .padding()
+                                }
+                                
+                                Button {
+                                    if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
+                                        messageToShow = MessageTarget(userId: group.userId, nickname: group.nickname, photoUrl: photo.url)
+                                    }
+                                } label: {
+                                    Image(systemName: "paperplane.circle.fill")
+                                        .font(.title)
+                                        .foregroundStyle(.white)
+                                        .padding()
+                                }
+                                
+                                if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }),
+                                   group.userId == currentUserId {
+                                    Button {
+                                        onDelete(photo)
+                                        dismiss()
+                                    } label: {
+                                        Image(systemName: "trash.circle.fill")
+                                            .font(.title)
+                                            .foregroundStyle(.red)
+                                            .padding()
+                                    }
+                                }
                             }
+                            
+                            InteractiveStarRating(targetType: "photo", targetId: photo.id)
+                                .padding(.horizontal)
+                                .background(.ultraThinMaterial)
+                                .cornerRadius(8)
                         }
+                        .padding(.bottom, 30)
                     }
                 }
+                .transition(.opacity)
             }
         }
         .onAppear {
@@ -271,6 +330,21 @@ struct PhotoPagerView: View {
         }
         .sheet(item: $messageToShow) { target in
             MessageView(toUserId: target.userId, placeId: 0, placeName: target.nickname, photoUrl: target.photoUrl)
+        }
+        .sheet(isPresented: $showComments) {
+            if currentIndex < allPhotos.count {
+                NavigationStack {
+                    CommentsSection(targetType: "photo", targetId: allPhotos[currentIndex].id)
+                        .padding()
+                        .navigationTitle("Commenti")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Chiudi") { showComments = false }
+                            }
+                        }
+                }
+            }
         }
     }
 }

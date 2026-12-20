@@ -443,4 +443,76 @@ class APIClient {
         try handleResponse(data, response)
     }
 
+    // MARK: - Ratings & Comments
+    
+    func getRating(targetType: String, targetId: Int) async throws -> RatingInfo {
+        var components = URLComponents(string: baseURL + "get_rating.php")!
+        components.queryItems = [
+            URLQueryItem(name: "target_type", value: targetType),
+            URLQueryItem(name: "target_id", value: "\(targetId)"),
+            URLQueryItem(name: "token", value: authToken() ?? "")
+        ]
+        let request = URLRequest(url: components.url!)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
+        return try JSONDecoder().decode(RatingInfo.self, from: data)
+    }
+    
+    func rate(targetType: String, targetId: Int, stars: Int) async throws {
+        guard let token = authToken() else {
+            throw NSError(domain: "Rate", code: 401, userInfo: [NSLocalizedDescriptionKey: "Token mancante"])
+        }
+        var components = URLComponents(string: baseURL + "rate.php")!
+        components.queryItems = [URLQueryItem(name: "token", value: token)]
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let body = "target_type=\(targetType)&target_id=\(targetId)&stars=\(stars)&token=\(token)"
+        request.httpBody = body.data(using: .utf8)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
+    }
+    
+    func getComments(targetType: String, targetId: Int) async throws -> [Comment] {
+        var components = URLComponents(string: baseURL + "get_comments.php")!
+        components.queryItems = [
+            URLQueryItem(name: "target_type", value: targetType),
+            URLQueryItem(name: "target_id", value: "\(targetId)")
+        ]
+        let request = URLRequest(url: components.url!)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
+        return try JSONDecoder().decode([Comment].self, from: data)
+    }
+    
+    func addComment(targetType: String, targetId: Int, text: String) async throws {
+        guard let token = authToken() else {
+            throw NSError(domain: "Comment", code: 401, userInfo: [NSLocalizedDescriptionKey: "Token mancante"])
+        }
+        var components = URLComponents(string: baseURL + "add_comment.php")!
+        components.queryItems = [URLQueryItem(name: "token", value: token)]
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let body = "target_type=\(targetType)&target_id=\(targetId)&text=\(text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")&token=\(token)"
+        request.httpBody = body.data(using: .utf8)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
+    }
+    
+    func deleteComment(id: Int) async throws {
+        guard let token = authToken() else {
+            throw NSError(domain: "Comment", code: 401, userInfo: [NSLocalizedDescriptionKey: "Token mancante"])
+        }
+        var components = URLComponents(string: baseURL + "delete_comment.php")!
+        components.queryItems = [URLQueryItem(name: "token", value: token)]
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let body = "id=\(id)&token=\(token)"
+        request.httpBody = body.data(using: .utf8)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try handleResponse(data, response)
+    }
+
 }
