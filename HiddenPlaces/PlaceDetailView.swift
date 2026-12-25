@@ -77,6 +77,16 @@ struct PlaceDetailView: View {
                     }
                     .frame(height: 180)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                    
+                    Button {
+                        let coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+                        let mapItem = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
+                        mapItem.name = place.name
+                        mapItem.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
+                    } label: {
+                        Label("Apri in Mappe", systemImage: "map")
+                    }
+                    .buttonStyle(.bordered)
                 }
                 
                 Text(place.name)
@@ -276,10 +286,12 @@ struct PhotoPagerView: View {
                                 Button {
                                     showComments = true
                                 } label: {
-                                    Image(systemName: "bubble.left.and.bubble.right.fill")
-                                        .font(.title)
+                                    Image(systemName: "bubble.left.and.bubble.right")
+                                        .font(.title2)
                                         .foregroundStyle(.white)
-                                        .padding()
+                                        .padding(10)
+                                        .background(.ultraThinMaterial)
+                                        .clipShape(Circle())
                                 }
                                 
                                 Button {
@@ -287,10 +299,12 @@ struct PhotoPagerView: View {
                                         messageToShow = MessageTarget(userId: group.userId, nickname: group.nickname, photoUrl: photo.url)
                                     }
                                 } label: {
-                                    Image(systemName: "paperplane.circle.fill")
-                                        .font(.title)
+                                    Image(systemName: "paperplane")
+                                        .font(.title2)
                                         .foregroundStyle(.white)
-                                        .padding()
+                                        .padding(10)
+                                        .background(.ultraThinMaterial)
+                                        .clipShape(Circle())
                                 }
                                 
                                 if let group = groups.first(where: { $0.photos.contains(where: { $0.id == photo.id }) }),
@@ -312,7 +326,7 @@ struct PhotoPagerView: View {
                                 .background(.ultraThinMaterial)
                                 .cornerRadius(8)
                         }
-                        .padding(.bottom, 30)
+                        .padding(.bottom, 70)
                     }
                 }
                 .transition(.opacity)
